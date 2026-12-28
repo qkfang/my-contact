@@ -1,0 +1,23 @@
+{
+  "name": "my-contact",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Manage the people around you",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@azure/cosmos": "^4.10.4",
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  }
+}

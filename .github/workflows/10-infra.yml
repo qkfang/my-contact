@@ -1,0 +1,33 @@
+name: 10-infra
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/**/*.bicep
+      - infra/**/*.bicepparam
+      - deploy/deploy.ps1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 10-infra
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Azure CLI Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy infrastructure
+        shell: pwsh
+        run: ./deploy/deploy.ps1

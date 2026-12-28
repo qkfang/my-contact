@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build output
+dist/
+
+# Local settings
+.env
+.env.*
+!.env.template
+.azure/
+
+# Contacts and files stored by a local run
+.data/
+
