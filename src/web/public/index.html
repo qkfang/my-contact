@@ -18,7 +18,9 @@
         <ul id="groups"></ul>
       </nav>
       <ul class="sidebar-end">
+        <li><button type="button" id="open-identify">Who’s in a photo?</button></li>
         <li><button type="button" id="open-import">Import contacts</button></li>
+        <li><button type="button" id="open-access">AI agent access</button></li>
         <li><a href="/api/export.csv" download>Export CSV</a></li>
         <li><a href="/api/export.vcf" download>Export vCard</a></li>
         <li id="sign-out" hidden><a href="/.auth/logout">Sign out</a></li>
@@ -27,7 +29,7 @@
 
     <main>
       <header class="toolbar">
-        <h1><span id="title">Everyone</span> <span class="count" id="count"></span></h1>
+        <h1><span id="title">Today</span> <span class="count" id="count"></span></h1>
         <input type="search" id="search" placeholder="Search name, phone, email, notes…" aria-label="Search">
         <select id="sort" aria-label="Sort by">
           <option value="name">Name</option>
@@ -37,6 +39,8 @@
         </select>
         <button type="button" class="primary" id="add">Add person</button>
       </header>
+
+      <div id="today" hidden></div>
 
       <div class="bulk" id="bulk" hidden>
         <strong id="selected-count"></strong>
@@ -50,7 +54,7 @@
         <button type="button" id="clear-selection">Clear</button>
       </div>
 
-      <div class="list-head" id="list-head">
+      <div class="list-head" id="list-head" hidden>
         <label><input type="checkbox" id="select-all"> Select all</label>
       </div>
       <ul class="list" id="list"></ul>
@@ -60,10 +64,11 @@
   </div>
 
   <datalist id="group-names"></datalist>
+  <datalist id="person-names"></datalist>
   <datalist id="labels"><option value="mobile"><option value="home"><option value="work"><option value="other"></datalist>
 
   <dialog id="person" aria-labelledby="person-name">
-    <header class="person-header">
+    <header class="dialog-header">
       <label id="person-avatar" title="Change photo">
         <span></span>
         <input type="file" id="photo-input" accept="image/*" hidden>
@@ -76,6 +81,7 @@
     </header>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="details">Details</button>
+      <button type="button" role="tab" data-tab="links">Relationships</button>
       <button type="button" role="tab" data-tab="activity">Activity</button>
       <button type="button" role="tab" data-tab="files">Files</button>
     </div>
@@ -85,6 +91,7 @@
         <label class="wide">Name <input name="name" required maxlength="200"></label>
         <label>Nickname <input name="nickname" maxlength="100"></label>
         <label>Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
+        <label class="wide">How we met <input name="howWeMet" maxlength="500" placeholder="Uni orientation, 2012…"></label>
         <label class="wide">Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
         <label>Company <input name="company" maxlength="200"></label>
         <label>Job title <input name="jobTitle" maxlength="200"></label>
@@ -115,6 +122,16 @@
       </footer>
     </form>
 
+    <section data-panel="links">
+      <form id="relate" class="inline-form" autocomplete="off">
+        <input name="person" list="person-names" required placeholder="Name of a person" aria-label="Related person">
+        <span>is their</span>
+        <select name="type" aria-label="How they are related"></select>
+        <button type="submit" class="primary">Link</button>
+      </form>
+      <div id="links"></div>
+    </section>
+
     <section data-panel="activity">
       <form id="interaction" class="inline-form">
         <input type="date" name="date" required aria-label="Date">
@@ -141,14 +158,40 @@
     </section>
   </dialog>
 
-  <dialog id="import" aria-labelledby="import-title">
-    <header class="person-header">
+  <dialog id="identify" class="wide-dialog" aria-labelledby="identify-title">
+    <header class="dialog-header">
+      <h2 id="identify-title" class="lines">Who’s in a photo?</h2>
+      <button type="button" class="icon" data-close aria-label="Close">✕</button>
+    </header>
+    <label class="drop" id="identify-drop">
+      <input type="file" id="identify-input" accept="image/*" hidden>
+      <strong>Choose a photo</strong> or drop it here. It is not kept unless you save it below.
+    </label>
+    <p id="identify-summary" role="status"></p>
+    <div class="stage" id="stage"></div>
+    <ol class="found" id="found"></ol>
+    <form id="moment" class="moment" hidden>
+      <h3>Log that you met</h3>
+      <p><small id="moment-people"></small></p>
+      <div class="inline-form">
+        <input type="date" name="date" required aria-label="Date">
+        <input name="note" maxlength="2000" placeholder="Where was this? e.g. Sam’s birthday" aria-label="Note">
+        <button type="submit" class="primary">Save</button>
+      </div>
+      <label class="check"><input type="checkbox" name="keep" checked> Keep this photo in their files</label>
+    </form>
+  </dialog>
+
+  <dialog id="import" class="wide-dialog" aria-labelledby="import-title">
+    <header class="dialog-header">
       <h2 id="import-title" class="lines">Import contacts</h2>
       <button type="button" class="icon" data-close aria-label="Close">✕</button>
     </header>
     <form id="import-form">
-      <p>Choose a CSV file (Google Contacts, Outlook, LinkedIn or your own sheet) or a vCard file (iPhone, iCloud, Android).</p>
-      <input type="file" name="file" accept=".csv,.vcf,.vcard,.txt,text/csv,text/vcard" required aria-label="Contacts file">
+      <h3>1. People</h3>
+      <p>A CSV or Excel sheet (your own, Google Contacts, Outlook or LinkedIn), or a vCard file (iPhone, iCloud, Android).
+        <a href="/contacts-template.csv" download>Download a template</a> with relationships.</p>
+      <input type="file" name="file" accept=".csv,.xlsx,.vcf,.vcard,.txt,text/csv,text/vcard" required aria-label="Contacts file">
       <label>People you already have
         <select name="mode">
           <option value="skip">Skip them</option>
@@ -157,19 +200,51 @@
         </select>
       </label>
       <p id="import-summary" role="status"></p>
+      <p><small id="import-columns"></small></p>
       <div class="preview"><table id="import-preview"></table></div>
-      <footer>
-        <span class="spacer"></span>
-        <button type="button" data-close>Cancel</button>
-        <button type="submit" class="primary" disabled>Import</button>
-      </footer>
+      <div class="buttons"><button type="submit" class="primary" disabled>Import</button></div>
     </form>
+    <section class="bulk-photos">
+      <h3>2. Photos (optional)</h3>
+      <p>Name each file after the person, such as <code>Grace Ho.jpg</code>. A clear face is learned, so
+        they can be found in other photos.</p>
+      <input type="file" id="photo-files" accept="image/*" multiple aria-label="Photos">
+      <ul id="photo-matches"></ul>
+      <p id="photo-summary" role="status"></p>
+      <div class="buttons"><button type="button" id="set-photos" disabled>Set photos</button></div>
+    </section>
+  </dialog>
+
+  <dialog id="access" class="wide-dialog" aria-labelledby="access-title">
+    <header class="dialog-header">
+      <h2 id="access-title" class="lines">AI agent access</h2>
+      <button type="button" class="icon" data-close aria-label="Close">✕</button>
+    </header>
+    <p>Agents such as GitHub Copilot or Claude can search your people, follow relationships, check reminders and
+      say who is in a photo, over MCP at <code id="mcp-url"></code>.</p>
+    <p><small>What an agent reads is sent to the AI service behind it. Give read-only access unless it needs to make changes.</small></p>
+    <form id="token-form" class="inline-form" autocomplete="off">
+      <input name="name" required maxlength="60" placeholder="Name, e.g. Copilot on my laptop" aria-label="Token name">
+      <select name="scope" aria-label="Access">
+        <option value="read">Read only</option>
+        <option value="write">Read and change</option>
+      </select>
+      <select name="days" aria-label="Expires after">
+        <option value="30">30 days</option>
+        <option value="90" selected>90 days</option>
+        <option value="365">1 year</option>
+        <option value="7">7 days</option>
+      </select>
+      <button type="submit" class="primary">Create token</button>
+    </form>
+    <div id="new-token"></div>
+    <ul class="files" id="tokens"></ul>
   </dialog>
 
   <dialog id="merge-dialog" aria-labelledby="merge-title">
     <form method="dialog">
       <h2 id="merge-title">Merge people</h2>
-      <p>Choose the record to keep. It gains the other details, files and activity, and the others are deleted.</p>
+      <p>Choose the record to keep. It gains the other details, relationships, files and activity, and the others are deleted.</p>
       <div id="merge-choices"></div>
       <footer>
         <span class="spacer"></span>

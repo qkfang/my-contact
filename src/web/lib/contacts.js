@@ -2,7 +2,7 @@ export class ValidationError extends Error {
   status = 400;
 }
 
-const TEXT_FIELDS = { nickname: 100, relationship: 100, company: 200, jobTitle: 200, notes: 20000 };
+const TEXT_FIELDS = { nickname: 100, relationship: 100, howWeMet: 500, company: 200, jobTitle: 200, notes: 20000 };
 const LABELLED_FIELDS = { emails: 320, phones: 60, addresses: 500 };
 const MAX_ITEMS = 30;
 export const MAX_INTERACTIONS = 500;
@@ -94,7 +94,7 @@ export function normalize(input) {
 /** Keeps everything in target, and adds what only source has. */
 export function mergeFields(target, source) {
   const merged = { ...target };
-  for (const field of ['nickname', 'relationship', 'company', 'jobTitle', 'birthday']) {
+  for (const field of ['nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'birthday']) {
     merged[field] = target[field] || source[field] || '';
   }
   const notes = [target.notes, source.notes].filter(Boolean);
@@ -146,12 +146,15 @@ export class DuplicateIndex {
 
 /** What the list needs. Activity and files are loaded when a person is opened. */
 export function summary(record) {
-  const { ownerId, interactions = [], files = [], photo, ...rest } = record;
+  const { ownerId, interactions = [], files = [], faces = [], relations = [], photo, ...rest } = record;
   for (const key of Object.keys(rest)) if (key.startsWith('_')) delete rest[key];
   return {
     ...rest,
+    relations,
     lastContactedAt: interactions.reduce((latest, i) => (i.date > latest ? i.date : latest), ''),
     fileCount: files.length,
+    // Face descriptions stay on the server.
+    faceCount: faces.length,
     photoVersion: photo?.id ?? '',
   };
 }

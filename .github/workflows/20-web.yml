@@ -30,7 +30,7 @@ jobs:
 
       - name: Test
         working-directory: src/web
-        run: npm ci && npm test
+        run: npm ci --ignore-scripts && npm test
 
   deploy:
     needs: test

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createApp } from './lib/app.js';
+import { faceEngine } from './lib/faces/engine.js';
 import { localStores } from './lib/stores/local.js';
 
 const env = process.env;
@@ -31,7 +32,7 @@ async function stores() {
   });
 }
 
-const app = createApp(await stores());
+const app = createApp({ ...(await stores()), faces: faceEngine() });
 const port = Number(env.PORT) || 3000;
 // Without sign-in, only this computer may connect.
 app.listen(port, hosted ? '0.0.0.0' : '127.0.0.1', () => console.log(`My Contact is on http://localhost:${port}`));

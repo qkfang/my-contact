@@ -1,4 +1,5 @@
 import { displayName, parseDate } from './csv.js';
+import { relationType } from '../../public/relations.js';
 
 /** Joins folded lines, including the soft line breaks of quoted-printable in vCard 2.1. */
 function unfold(content) {
@@ -98,6 +99,11 @@ function toContact(properties) {
     }),
     nickname,
     relationship: unescape(first('X-RELATIONSHIP')?.value ?? ''),
+    howWeMet: unescape(first('X-HOW-WE-MET')?.value ?? ''),
+    related: [...all('RELATED'), ...all('X-ABRELATEDNAMES')]
+      .map((p) => ({ type: relationType(labelOf(p)), name: unescape(p.value) }))
+      // RELATED may also point at another card by ID, which means nothing here.
+      .filter((r) => r.name && !/^urn:|^https?:/i.test(r.name)),
     company,
     jobTitle: unescape(first('TITLE')?.value ?? ''),
     birthday,

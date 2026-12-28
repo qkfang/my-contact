@@ -12,6 +12,8 @@ var allSettings = union(appSettings, {
   OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID: identityClientId
   // deploy.ps1 reads this back when it cannot manage the app registration.
   ENTRA_CLIENT_ID: entraClientId
+  // Unpacking the packages on a B1 plan can take longer than the default 230 seconds.
+  WEBSITES_CONTAINER_START_TIME_LIMIT: '600'
 })
 
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
@@ -69,7 +71,8 @@ resource signIn 'Microsoft.Web/sites/config@2023-12-01' = {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
       redirectToProvider: 'azureactivedirectory'
-      excludedPaths: ['/healthz']
+      // AI agents call /mcp with an access token, which the app checks itself.
+      excludedPaths: ['/healthz', '/mcp']
     }
     identityProviders: {
       azureActiveDirectory: {

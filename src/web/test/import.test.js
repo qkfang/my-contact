@@ -4,10 +4,10 @@ import { normalize } from '../lib/contacts.js';
 import { toCsv, toVcard } from '../lib/export.js';
 import { parseContacts, planImport } from '../lib/import/index.js';
 
-const read = (content) => parseContacts(Buffer.from(content)).contacts;
+const read = async (content) => (await parseContacts(Buffer.from(content))).contacts.map(({ related, ...c }) => c);
 
-test('reads a Google Contacts export', () => {
-  const [contact] = read([
+test('reads a Google Contacts export', async () => {
+  const [contact] = await read([
     'First Name,Last Name,Birthday,Labels,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Label,Phone 1 - Value,Organization Name',
     'Grace,Ho, --05-23,Friends ::: * myContacts ::: * starred,* Home,g@example.com ::: g2@example.com,Mobile,0400 000 001,Acme',
   ].join('\n'));
@@ -19,11 +19,11 @@ test('reads a Google Contacts export', () => {
   assert.equal(contact.company, 'Acme');
 });
 
-test('reads an Outlook export in the ANSI code page with day-first dates', () => {
+test('reads an Outlook export in the ANSI code page with day-first dates', async () => {
   const content = 'First Name,Last Name,Mobile Phone,Business Phone,Home Street,Home City,Birthday,Categories\n'
     + 'Zoë,Fox,0400 000 002,02 9000 0000,1 High St,Sydney,3/4/1990,Work;Golf\n'
     + 'Al,Ray,,,,,25/12/1980,\n';
-  const [zoe] = parseContacts(Buffer.from(content, 'latin1')).contacts;
+  const [zoe] = (await parseContacts(Buffer.from(content, 'latin1'))).contacts;
   assert.equal(zoe.name, 'Zoë Fox');
   assert.equal(zoe.birthday, '1990-04-03');
   assert.deepEqual(zoe.phones.map((p) => p.label), ['mobile', 'business']);
@@ -31,16 +31,16 @@ test('reads an Outlook export in the ANSI code page with day-first dates', () =>
   assert.deepEqual(zoe.groups, ['Work', 'Golf']);
 });
 
-test('finds the header below the notes of a LinkedIn export', () => {
-  const [contact] = read('Notes:\n"Some emails are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position\n'
+test('finds the header below the notes of a LinkedIn export', async () => {
+  const [contact] = await read('Notes:\n"Some emails are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position\n'
     + 'Ian,Kay,https://linkedin.com/in/ian,,Acme,Chef\n');
   assert.equal(contact.name, 'Ian Kay');
   assert.equal(contact.jobTitle, 'Chef');
   assert.deepEqual(contact.links, ['https://linkedin.com/in/ian']);
 });
 
-test('reads vCards from phones', () => {
-  const [apple, android] = read([
+test('reads vCards from phones', async () => {
+  const [apple, android] = await read([
     'BEGIN:VCARD', 'VERSION:3.0', 'N:王;小明;;;', 'item1.TEL;type=pref:+61 400 000 003', 'item1.X-ABLabel:_$!<Mother>!$_',
     'BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-09', 'NOTE:Line one\\nLine two\\, with a comma and a very long', '  tail',
     'END:VCARD',
@@ -55,7 +55,7 @@ test('reads vCards from phones', () => {
   assert.deepEqual(android.phones, [{ label: 'mobile', value: '0400000004' }]);
 });
 
-test('an export can be imported again without losing anything', () => {
+test('an export can be imported again without losing anything', async () => {
   const original = normalize({
     name: 'Jo "JJ" Ng, Jr; 張偉',
     nickname: 'JJ',
@@ -73,8 +73,27 @@ test('an export can be imported again without losing anything', () => {
   });
   const csv = toCsv([original]);
   assert.match(csv, /'=SUM\(1\)/);
-  assert.deepEqual(read(csv), [original]);
-  assert.deepEqual(read(toVcard([original])), [original]);
+  assert.deepEqual(await read(csv), [original]);
+  assert.deepEqual(await read(toVcard([original])), [original]);
+});
+
+test('relationships are read from sheets, Google and Apple exports, and written back', async () => {
+  const related = async (content) => (await parseContacts(Buffer.from(content))).contacts.map((c) => c.related);
+  assert.deepEqual(await related('Name,Relationships\nAnn,Wife: Bea ::: son: Cy\n'),
+    [[{ type: 'spouse', name: 'Bea' }, { type: 'child', name: 'Cy' }]]);
+  assert.equal((await read('Name,Birthday\nAnn,07-02\n'))[0].birthday, '--07-02');
+  assert.deepEqual(await related('Name,Relation 1 - Label,Relation 1 - Value\nAnn,* Mother,Dee\n'),
+    [[{ type: 'parent', name: 'Dee' }]]);
+  assert.deepEqual(await related('BEGIN:VCARD\nFN:Ann\nitem1.X-ABRELATEDNAMES:Eli\nitem1.X-ABLabel:_$!<Brother>!$_\nEND:VCARD\n'),
+    [[{ type: 'sibling', name: 'Eli' }]]);
+
+  const people = [
+    { id: '1', ...normalize({ name: 'Ann' }), relations: [{ id: '2', type: 'manager' }] },
+    { id: '2', ...normalize({ name: 'Bo' }) },
+  ];
+  const expected = [[{ type: 'manager', name: 'Bo' }], [{ type: 'report', name: 'Ann' }]];
+  assert.deepEqual(await related(toCsv(people)), expected);
+  assert.deepEqual(await related(toVcard(people)), expected);
 });
 
 test('family members who share a phone are not duplicates of each other', () => {

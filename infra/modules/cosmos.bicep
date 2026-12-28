@@ -37,13 +37,25 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05-15
   properties: { resource: { id: 'contacts' } }
 }
 
-// One record for each person, with their activity and file list, partitioned by the signed-in user.
+// One record for each person, with their relationships, activity and file list, partitioned by the signed-in user.
 resource people 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: database
   name: 'people'
   properties: {
     resource: {
       id: 'people'
+      partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
+    }
+  }
+}
+
+// Access tokens for AI agents. Only their hashes are stored.
+resource tokens 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: 'tokens'
+  properties: {
+    resource: {
+      id: 'tokens'
       partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
     }
   }

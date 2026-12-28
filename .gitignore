@@ -14,3 +14,7 @@ dist/
 # Contacts and files stored by a local run
 .data/
 
+# Face models, downloaded by npm run models
+src/web/models/
+
+
