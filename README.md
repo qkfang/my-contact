@@ -5,7 +5,8 @@ A personal relationship manager for the people around you, written in Node.js. I
 ## What it does
 
 - **Today:** birthdays coming up, people you meant to get in touch with, and recent activity.
-- **People:** contact details, who they are, how you met, groups, notes and reminders. Search, sort, select several to group, favorite, merge or delete.
+- **People:** contact details, who they are, how you met, groups, notes and reminders. Search, sort, select several to group, favorite, merge or delete. Show them as a list, or as a grid that saves as you type.
+- **Categories and folders:** set up your own in **Settings**, then move people between them by dragging, in the grid or several at once. Exports do not include them.
 - **Relationships:** link people as spouse, parent, friend, colleague and more. Each link reads correctly from both sides. A map shows the people around someone, lists connections through others ("their spouse → sibling"), and suggests links for people with the same address, family name or company.
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
 - **Files:** attach documents to a person (25 MB each).
@@ -19,6 +20,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 | --- | --- |
 | People, relationships, activity, file lists and face descriptions | Cosmos DB (`cosmos-mct`, database `contacts`, container `people`) |
 | AI access token hashes | Cosmos DB, container `tokens` |
+| Categories and folders | Cosmos DB, container `setup` |
 | Photos and files | Blob Storage (`stgmct`, container `files`) |
 
 The app does no encryption of its own; Azure encrypts both stores at rest. Storage and Cosmos DB have account keys switched off, the web app signs in to them with a managed identity, and they accept traffic only from the web app and the person who last ran `deploy.ps1`. Deleted files can be recovered for 30 days, and Cosmos DB can be restored to any point in the last 7 days.
@@ -58,6 +60,7 @@ Open **AI agent access**, create a token and copy the configuration it shows for
 | Folder | Contents |
 | --- | --- |
 | `.github/workflows/` | CI workflows |
+| `.sdlc/` | Project settings |
 | `deploy/` | Deployment scripts |
 | `docs/sdlc/` | Project rules |
 | `infra/` | Bicep templates |

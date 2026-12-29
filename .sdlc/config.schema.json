@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SDLC project configuration",
+  "type": "object",
+  "required": ["project", "environmentMode", "defaultEnvironment", "environments"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "project": {
+      "type": "object",
+      "required": ["name", "abbr", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Project name, kebab-case." },
+        "abbr": { "type": "string", "description": "Short code used in resource names." },
+        "description": { "type": "string", "description": "One sentence on what the project does." }
+      }
+    },
+    "components": {
+      "type": "array",
+      "description": "Folder names under src/.",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "environmentMode": {
+      "enum": ["single", "env"],
+      "description": "single: no GitHub environments, repository secrets. env: a GitHub environment and secrets per environment."
+    },
+    "defaultEnvironment": { "type": "string", "description": "Environment used when none is named." },
+    "environments": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["resourceGroup"],
+        "additionalProperties": false,
+        "properties": {
+          "resourceGroup": { "type": "string", "description": "Resource group of this environment." },
+          "location": { "type": "string", "description": "Azure region, for example australiaeast." },
+          "variables": { "$ref": "#/definitions/variables" }
+        }
+      }
+    },
+    "variables": { "$ref": "#/definitions/variables" }
+  },
+  "definitions": {
+    "variables": {
+      "type": "object",
+      "description": "Non-secret settings, named in UPPER_SNAKE_CASE.",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    }
+  }
+}

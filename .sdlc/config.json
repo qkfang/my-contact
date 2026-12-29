@@ -1,0 +1,22 @@
+{
+  "$schema": "./config.schema.json",
+  "project": {
+    "name": "my-contact",
+    "abbr": "mct",
+    "description": "A personal relationship manager for the people around you, written in Node.js."
+  },
+  "components": ["web"],
+  "environmentMode": "single",
+  "defaultEnvironment": "dev",
+  "environments": {
+    "dev": {
+      "resourceGroup": "rg-my-contact",
+      "location": "australiaeast",
+      "variables": {}
+    }
+  },
+  "variables": {
+    "AZURE_SERVICE_PRINCIPAL": "sp-github-01",
+    "AZURE_CREDENTIALS_KEYVAULT": "/subscriptions/ec393ab8-9125-4b62-9772-2588207ebc95/resourceGroups/rg-my-common/providers/Microsoft.KeyVault/vaults/kv-mcm"
+  }
+}
