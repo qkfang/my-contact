@@ -101,4 +101,9 @@ Needs PowerShell 7, the Azure CLI and Node.js. Sign in with `az login` first.
 
 The main cost is the B1 App Service plan. Cosmos DB is serverless and storage is pay-per-use. To remove everything, delete the resource group `rg-my-contact` and the `web-mct` app registration.
 
-The GitHub workflows need the secret `AZURE_CREDENTIALS` in the `dev` environment. Run `deploy.ps1` yourself once first, because the workflow does not create the app registration.
+The GitHub workflows need the repository secret `AZURE_CREDENTIALS`, and their service principal needs access to the resource group. Run `deploy.ps1` yourself once first, because the workflow does not create the app registration. Then set up both:
+
+```powershell
+./script/set-azure-rbac.ps1    # Contributor, and User Access Administrator without privileged roles
+./script/set-azure-secret.ps1  # Copies the shared credential from Key Vault to GitHub
+```

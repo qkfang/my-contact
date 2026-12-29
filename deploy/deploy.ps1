@@ -23,6 +23,30 @@ param(
 $ErrorActionPreference = 'Stop'
 $infra = Join-Path $PSScriptRoot '..' 'infra'
 $entraScript = Join-Path $PSScriptRoot 'entra-app.ps1'
+$timer = [Diagnostics.Stopwatch]::StartNew()
+$states = @{}
+
+function Write-Step([string]$Text) {
+    Write-Host "[$($timer.Elapsed.ToString('hh\:mm\:ss'))] $Text"
+}
+
+# Prints each resource that changed state, including those inside Bicep modules.
+function Show-Operations([string]$Group, [string]$Deployment) {
+    $operations = az deployment operation group list --resource-group $Group --name $Deployment --output json |
+        ConvertFrom-Json
+    foreach ($operation in $operations.properties) {
+        if ($operation.provisioningOperation -ne 'Create') { continue }
+        $resource = $operation.targetResource
+        if ($resource.resourceType -eq 'Microsoft.Resources/deployments' -and $resource.id -like '*/resourceGroups/*') {
+            Show-Operations ($resource.id -split '/')[4] $resource.resourceName
+        }
+        if ($states[$resource.id] -ne $operation.provisioningState) {
+            $states[$resource.id] = $operation.provisioningState
+            $script:changed = $true
+            Write-Step "$($operation.provisioningState) $($resource.resourceType) $($resource.resourceName)"
+        }
+    }
+}
 
 az group create --name $ResourceGroup --location $Location --output none
 if ($LASTEXITCODE -ne 0) { throw 'Resource group creation failed' }
@@ -56,17 +80,34 @@ try {
         if ($LASTEXITCODE -ne 0 -or -not $env:ENTRA_CLIENT_ID) { throw 'Run deploy.ps1 yourself first, to create the app registration.' }
     }
 
-    $json = az deployment group create --resource-group $ResourceGroup --name main `
+    Write-Step "Deploying to $ResourceGroup"
+    az deployment group create --resource-group $ResourceGroup --name main `
         --template-file (Join-Path $infra 'main.bicep') `
         --parameters (Join-Path $infra 'main.bicepparam') `
-        --query properties.outputs --output json --only-show-errors 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Bicep deployment failed: $json" }
+        --no-wait --output none --only-show-errors
+    if ($LASTEXITCODE -ne 0) { throw 'Bicep deployment failed' }
 }
 finally {
     foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
 }
-# Leaves out warnings, which the Azure CLI writes to the error stream.
-$outputs = $json | Where-Object { $_ -is [string] } | ConvertFrom-Json
+
+do {
+    Start-Sleep -Seconds 10
+    $state = az deployment group show --resource-group $ResourceGroup --name main --query properties.provisioningState --output tsv
+    if ($LASTEXITCODE -ne 0) { throw 'Deployment lookup failed' }
+    $script:changed = $false
+    Show-Operations $ResourceGroup main
+    if (-not $script:changed) { Write-Step "Deployment $state" }
+} until ($state -in 'Succeeded', 'Failed', 'Canceled')
+
+if ($state -ne 'Succeeded') {
+    az deployment group show --resource-group $ResourceGroup --name main --query properties.error
+    throw "Bicep deployment ended as $state"
+}
+
+$outputs = az deployment group show --resource-group $ResourceGroup --name main --query properties.outputs --output json |
+    ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Reading deployment outputs failed' }
 
 if ($manageEntra) {
     & $entraScript -Name $WebName -HostName $outputs.webHostName.value -ManagedIdentityPrincipalId $outputs.appPrincipalId.value | Out-Null
