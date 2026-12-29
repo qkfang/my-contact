@@ -14,6 +14,9 @@ param readerPrincipalId string = ''
 @description('Public IPv4 address the reader connects from. Empty keeps the data stores closed to everything but the app.')
 param readerIpAddress string = ''
 
+@description('Creates or updates the custom role. Needs permission to define roles, so deploy.ps1 only asks for it when a person runs it.')
+param createRoles bool = false
+
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-${projectAbbr}'
   location: location
@@ -76,6 +79,7 @@ module cosmos 'modules/cosmos.bicep' = {
     appSubnetId: webSubnetId
     readerPrincipalId: readerPrincipalId
     readerIpAddress: readerIpAddress
+    createRoles: createRoles
   }
 }
 
@@ -95,8 +99,9 @@ module web 'modules/web.bicep' = {
       AZURE_CLIENT_ID: appIdentity.properties.clientId
       AZURE_COSMOS_ENDPOINT: cosmos.outputs.endpoint
       AZURE_COSMOS_DATABASE: cosmos.outputs.databaseName
+      AZURE_COSMOS_DATABASE_ID: cosmos.outputs.databaseId
+      AZURE_LOCATION: location
       AZURE_BLOB_ENDPOINT: storage.outputs.blobEndpoint
-      AZURE_BLOB_CONTAINER: storage.outputs.containerName
     }
   }
 }

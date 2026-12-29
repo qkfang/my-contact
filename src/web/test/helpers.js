@@ -1,9 +1,9 @@
 import { createApp } from '../lib/app.js';
 import { localStores } from '../lib/stores/local.js';
 
-export async function start(env = {}, faces) {
+export async function start(env = {}, faces, users) {
   const stores = await localStores();
-  const server = createApp({ ...stores, faces, env, log: { error: () => {} } }).listen(0, '127.0.0.1');
+  const server = createApp({ ...stores, users, faces, env, log: { error: () => {} } }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (path, { method = 'GET', body, headers = {} } = {}) => {

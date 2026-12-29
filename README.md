@@ -16,16 +16,19 @@ A personal relationship manager for the people around you, written in Node.js. I
 
 ## Where data is kept
 
-| Data | Where |
+| What | Where |
 | --- | --- |
-| People, relationships, activity, file lists and face descriptions | Cosmos DB (`cosmos-mct`, database `contacts`, container `people`) |
-| AI access token hashes | Cosmos DB, container `tokens` |
-| Categories and folders | Cosmos DB, container `setup` |
-| Photos and files | Blob Storage (`stgmct`, container `files`) |
+| One record for each user, with their 6-character code | Cosmos DB (`cosmos-mct`, database `contacts`, container `users`) |
+| People, relationships, activity, file lists and face descriptions | Cosmos DB, container `{code}-people` |
+| AI access token hashes | Cosmos DB, container `{code}-tokens` |
+| Categories and folders | Cosmos DB, container `{code}-setup` |
+| Photos and files | Blob Storage (`stgmct`, container `{code}-files`) |
 
-The app does no encryption of its own; Azure encrypts both stores at rest. Storage and Cosmos DB have account keys switched off, the web app signs in to them with a managed identity, and they accept traffic only from the web app and the person who last ran `deploy.ps1`. Deleted files can be recovered for 30 days, and Cosmos DB can be restored to any point in the last 7 days.
+The app does no encryption of its own; Azure encrypts both stores at rest. Storage and Cosmos DB have account keys switched off, the web app signs in to them with a managed identity, and they accept traffic only from the web app and the person who last ran `deploy.ps1`, who can read everyone's data there. Deleted files can be recovered for 30 days, and Cosmos DB can be restored to any point in the last 7 days.
 
-Everyone signs in with Microsoft Entra ID and sees only their own people. To add a user, open **Entra ID > Enterprise applications > web-mct > Users and groups**.
+Everyone signs in with Microsoft Entra ID and sees only their own people. Only assigned users can sign in; to add one, open **Entra ID > Enterprise applications > web-mct > Users and groups**. Their first sign-in registers them and creates their containers, so that page takes longer to load.
+
+Data saved before users had containers of their own, in `people`, `tokens`, `setup` and `files`, is copied across when its owner is registered. The originals stay until you delete those containers. Until you have opened the web page once after upgrading, AI agents' tokens are not accepted.
 
 ## Set up your contacts
 

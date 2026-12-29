@@ -16,7 +16,9 @@ export const MAX_FILE_SIZE = 25 * MB;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function createApp({ contacts, tokens: tokenStore, files, setup, faces, env = process.env, log = console }) {
+export function createApp({
+  contacts, tokens: tokenStore, files, setup, users, faces, env = process.env, log = console,
+}) {
   const app = express();
   const auth = authentication(env);
   const organiser = createOrganiser({ contacts, setup });
@@ -88,8 +90,10 @@ export function createApp({ contacts, tokens: tokenStore, files, setup, faces, e
 
   const api = express.Router();
   app.use('/api', api);
-  api.use((request, response, next) => {
+  api.use(async (request, response, next) => {
     response.set('Cache-Control', 'no-store');
+    // The first request from someone new registers them, and gives them their own containers.
+    await users?.register(request.user.id);
     next();
   });
   api.use(express.json({ limit: '1mb' }));

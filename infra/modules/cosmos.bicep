@@ -4,6 +4,7 @@ param appPrincipalId string
 param appSubnetId string
 param readerPrincipalId string
 param readerIpAddress string
+param createRoles bool
 
 resource account 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: 'cosmos-${projectAbbr}'
@@ -37,40 +38,51 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05-15
   properties: { resource: { id: 'contacts' } }
 }
 
-// One record for each person, with their relationships, activity and file list, partitioned by the signed-in user.
-resource people 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+// One record for each user, naming the containers that belong to them. The app creates those, for their
+// people, access tokens (only hashes are stored), and categories and folders.
+resource users 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: database
-  name: 'people'
+  name: 'users'
   properties: {
     resource: {
-      id: 'people'
-      partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
+      id: 'users'
+      partitionKey: { paths: ['/partition'], kind: 'Hash', version: 2 }
+      uniqueKeyPolicy: { uniqueKeys: [{ paths: ['/code'] }] }
     }
   }
 }
 
-// Access tokens for AI agents. Only their hashes are stored.
-resource tokens 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
-  parent: database
-  name: 'tokens'
+// Creating a container is a management operation, which the Cosmos DB data roles do not cover.
+var containerCreatorName = guid(resourceGroup().id, 'container-creator')
+var containerCreatorId = resourceId('Microsoft.Authorization/roleDefinitions', containerCreatorName)
+
+resource containerCreator 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (createRoles) {
+  name: containerCreatorName
   properties: {
-    resource: {
-      id: 'tokens'
-      partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
-    }
+    roleName: 'my-contact container creator (${projectAbbr})'
+    description: 'Creates Cosmos DB containers, without access to the account, its keys or its network rules.'
+    type: 'CustomRole'
+    assignableScopes: [resourceGroup().id]
+    permissions: [
+      {
+        actions: [
+          'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/read'
+          'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/write'
+        ]
+      }
+    ]
   }
 }
 
-// One record for each user, with their categories and folders.
-resource setup 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
-  parent: database
-  name: 'setup'
+resource appContainers 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: database
+  name: guid(database.id, appPrincipalId, containerCreatorId)
   properties: {
-    resource: {
-      id: 'setup'
-      partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
-    }
+    principalId: appPrincipalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: containerCreatorId
   }
+  dependsOn: [containerCreator]
 }
 
 resource appData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
@@ -95,3 +107,4 @@ resource readerData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@20
 
 output endpoint string = account.properties.documentEndpoint
 output databaseName string = database.name
+output databaseId string = database.id

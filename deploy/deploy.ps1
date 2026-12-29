@@ -6,11 +6,13 @@ Deploys the Azure resources in infra/ to the current subscription.
 When a person runs this script, the Entra app registration is created and linked to the web
 app, which needs permission to manage app registrations. The person also gets read-only access
 to Cosmos DB and Blob Storage from their current IP address. Run it again after your IP address
-changes.
+changes. Their run also creates the custom role that lets the app create containers, which needs
+Owner or User Access Administrator.
 
 A service principal, as in GitHub Actions, leaves the registration alone and reads its client ID
-from the web app, so a person has to run this script first. It gets no access, and closes the
-data stores to everything but the app unless READER_PRINCIPAL_ID and READER_IP_ADDRESS are set.
+from the web app, and only assigns the role, so a person has to run this script first. It gets no
+access, and closes the data stores to everything but the app unless READER_PRINCIPAL_ID and
+READER_IP_ADDRESS are set.
 #>
 param(
     [string]$ResourceGroup = 'rg-my-contact',
@@ -33,9 +35,11 @@ $previous = @{
     ENTRA_CLIENT_ID     = $env:ENTRA_CLIENT_ID
     READER_PRINCIPAL_ID = $env:READER_PRINCIPAL_ID
     READER_IP_ADDRESS   = $env:READER_IP_ADDRESS
+    CREATE_ROLES        = $env:CREATE_ROLES
 }
 try {
     if ($person) {
+        $env:CREATE_ROLES = 'true'
         $env:READER_PRINCIPAL_ID = az ad signed-in-user show --query id --output tsv
         if ($LASTEXITCODE -ne 0) { throw 'User lookup failed' }
         $env:READER_IP_ADDRESS = (Invoke-RestMethod 'https://api.ipify.org').Trim()

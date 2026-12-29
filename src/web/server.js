@@ -27,8 +27,10 @@ async function stores() {
       : new DefaultAzureCredential(),
     cosmosEndpoint: env.AZURE_COSMOS_ENDPOINT,
     databaseId: env.AZURE_COSMOS_DATABASE ?? 'contacts',
+    // Needed to create each new user's containers.
+    databaseResourceId: setting('AZURE_COSMOS_DATABASE_ID'),
+    location: setting('AZURE_LOCATION'),
     blobEndpoint: setting('AZURE_BLOB_ENDPOINT'),
-    containerName: env.AZURE_BLOB_CONTAINER ?? 'files',
   });
 }
 

@@ -45,10 +45,15 @@ if ($Enable) {
     Invoke-Az cosmosdb update --name $Cosmos --resource-group $ResourceGroup --ip-range-filter $ip -o none
 
     $cosmosEndpoint = Invoke-Az cosmosdb show --name $Cosmos --resource-group $ResourceGroup --query documentEndpoint -o tsv
+    # For creating a new user's containers.
+    $databaseId = Invoke-Az cosmosdb sql database show --account-name $Cosmos --resource-group $ResourceGroup --name contacts --query id -o tsv
+    $location = Invoke-Az group show --name $ResourceGroup --query location -o tsv
     $blobEndpoint = Invoke-Az storage account show --name $Storage --resource-group $ResourceGroup --query primaryEndpoints.blob -o tsv
     # Signing in as yourself in Azure and on this computer then shows the same contacts.
     Set-Content $envFile @(
         "AZURE_COSMOS_ENDPOINT=$cosmosEndpoint"
+        "AZURE_COSMOS_DATABASE_ID=$databaseId"
+        "AZURE_LOCATION=$location"
         "AZURE_BLOB_ENDPOINT=$blobEndpoint"
         "LOCAL_USER_ID=$me"
     )
