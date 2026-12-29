@@ -1,8 +1,10 @@
 // The dialog for one person: details, relationships, activity and files.
 import { renderLinks } from './connections.js';
+import { NONE } from './organise.js';
+import { route, setParam } from './router.js';
 import {
-  $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, formatIso, h, isoToday, load, savePhoto, size,
-  state, toast,
+  $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, filingOptions, formatIso, h, isoToday, load,
+  savePhoto, size, state, toast,
 } from './ui.js';
 
 const dialog = $('#person');
@@ -69,8 +71,13 @@ function renderHeader() {
   $('#person-actions').replaceChildren(...actions);
 }
 
-function fillForm(group) {
+function fillForm() {
   form.reset();
+  // A new person starts in the group, folder or category being looked at.
+  const view = route().params;
+  const chosen = (name) => (view.get(name) === NONE ? '' : view.get(name) ?? '');
+  form.elements.categoryId.replaceChildren(...filingOptions('categories', person?.categoryId ?? chosen('category'), 'No category'));
+  form.elements.folderId.replaceChildren(...filingOptions('folders', person?.folderId ?? chosen('folder'), 'No folder'));
   for (const field of Object.keys(ROWS)) {
     $(`[data-rows="${field}"]`).replaceChildren();
     for (const item of person?.[field] ?? []) addRow(field, item);
@@ -78,7 +85,7 @@ function fillForm(group) {
   if (!person) {
     addRow('phones');
     addRow('emails');
-    if (group) form.elements.groups.value = group;
+    form.elements.groups.value = chosen('group');
   } else {
     for (const name of ['name', 'nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'notes']) {
       form.elements[name].value = person[name] ?? '';
@@ -146,22 +153,34 @@ function saved(updated) {
     person = updated;
     renderHeader();
     renderExtras();
+    if (dialog.open) setParam('id', person.id);
   }
   changed();
 }
 
-export async function openPerson(id, openTab = 'details', group) {
+export async function openPerson(id, openTab = 'details') {
   if (dirty && dialog.open && !confirm('Discard your changes?')) return;
   person = id ? await api(`/contacts/${id}`) : null;
   renderHeader();
-  fillForm(group);
+  fillForm();
   renderExtras();
   $('#interaction').reset();
   $('#interaction').elements.date.value = isoToday();
   showTab(openTab);
   if (!dialog.open) dialog.showModal();
+  setParam('id', id ?? 'new');
   dialog.scrollTop = 0;
   if (!id) form.elements.name.focus();
+}
+
+/** The id of the person on screen, "new" for one not yet saved, or null. */
+export const shownPerson = () => (dialog.open ? person?.id ?? 'new' : null);
+
+/** Closes without asking, for when the address has moved elsewhere. */
+export function closePerson() {
+  dirty = false;
+  person = null;
+  dialog.close();
 }
 
 const readForm = () => {
@@ -179,6 +198,8 @@ const readForm = () => {
     jobTitle: value('jobTitle'),
     birthday: value('birthday'),
     keepInTouchDays: Number(value('keepInTouchDays')) || null,
+    categoryId: value('categoryId') || null,
+    folderId: value('folderId') || null,
     phones: rows('phones'),
     emails: rows('emails'),
     addresses: rows('addresses'),
@@ -213,6 +234,7 @@ $('#delete').addEventListener('click', attempt(async () => {
   await api(`/contacts/${person.id}`, { method: 'DELETE' });
   dirty = false;
   dialog.close();
+  setParam('id', null);
   await load();
 }));
 
@@ -252,14 +274,23 @@ $('#photo-input').addEventListener('change', attempt(async (event) => {
 
 function close() {
   if (dirty && !confirm('Discard your changes?')) return;
-  dirty = false;
-  person = null;
-  dialog.close();
+  closePerson();
+  setParam('id', null);
 }
 for (const button of $$('[data-close]', dialog)) button.addEventListener('click', close);
+// A person opened from the address may get no cancel event for Escape, so the key is handled too.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.isComposing || !dialog.open) return;
+  event.preventDefault();
+  close();
+});
 dialog.addEventListener('cancel', (event) => {
   event.preventDefault();
   close();
+});
+dialog.addEventListener('close', () => {
+  // The browser can close a dialog itself. Another person may be open by the time this arrives.
+  if (!dialog.open) setParam('id', null);
 });
 window.addEventListener('beforeunload', (event) => {
   if (dialog.open && dirty) event.preventDefault();

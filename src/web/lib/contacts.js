@@ -78,6 +78,8 @@ export function normalize(input) {
   contact.groups = textList(input.groups, 60);
   contact.links = textList(input.links, 500);
   contact.birthday = birthdayValue(input.birthday);
+  contact.categoryId = text(input.categoryId, 60) || null;
+  contact.folderId = text(input.folderId, 60) || null;
   contact.favorite = input.favorite === true;
   const days = input.keepInTouchDays;
   if (days !== null && days !== undefined && days !== '' && days !== 0) {
@@ -105,6 +107,7 @@ export function mergeFields(target, source) {
   merged.groups = textList([...(target.groups ?? []), ...(source.groups ?? [])], 60);
   merged.links = textList([...(target.links ?? []), ...(source.links ?? [])], 500);
   merged.favorite = Boolean(target.favorite || source.favorite);
+  for (const field of ['categoryId', 'folderId']) merged[field] = target[field] || source[field] || null;
   merged.keepInTouchDays = target.keepInTouchDays || source.keepInTouchDays || null;
   return merged;
 }

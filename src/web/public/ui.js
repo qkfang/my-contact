@@ -1,4 +1,5 @@
 // Helpers and the list of people that every part of the page shares.
+import { byName, folderNodes } from './organise.js';
 import { isoDay } from './relations.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
@@ -9,7 +10,7 @@ function build(element, attributes, children) {
     if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
     else if (value !== false && value !== null && value !== undefined) element.setAttribute(name, value === true ? '' : value);
   }
-  element.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+  element.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
   return element;
 }
 
@@ -18,7 +19,10 @@ export const h = (tag, attributes = {}, ...children) => build(document.createEle
 export const svg = (tag, attributes = {}, ...children) =>
   build(document.createElementNS('http://www.w3.org/2000/svg', tag), attributes, children);
 
-export const state = { contacts: [], me: null };
+export const icon = (name, attributes = {}) =>
+  svg('svg', { 'aria-hidden': 'true', ...attributes }, svg('use', { href: `/icons.svg#${name}` }));
+
+export const state = { contacts: [], setup: { categories: [], folders: [] }, me: null };
 const listeners = [];
 export const onChange = (listener) => listeners.push(listener);
 export const changed = () => listeners.forEach((listener) => listener());
@@ -45,6 +49,23 @@ export async function api(path, { method = 'GET', body } = {}) {
 export async function load() {
   state.contacts = await api('/contacts');
   changed();
+}
+
+export async function loadSetup() {
+  state.setup = await api('/setup');
+  changed();
+}
+
+export const nameIn = (list, id) => state.setup[list].find((item) => item.id === id)?.name ?? '';
+
+/** The choices for a person's folder or category, after the choice of none. */
+export function filingOptions(list, current, none) {
+  const offered = list === 'folders'
+    ? folderNodes(state.setup.folders)
+    : [...state.setup.categories].sort(byName).map((category) => ({ folder: category, depth: 0 }));
+  return [h('option', { value: '' }, none),
+    ...offered.map(({ folder, depth }) => h('option', { value: folder.id, selected: folder.id === current },
+      `${'\u2003'.repeat(depth)}${folder.name}`))];
 }
 
 let toastTimer;

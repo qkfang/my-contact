@@ -1,12 +1,13 @@
 import { CosmosClient } from '@azure/cosmos';
 import { BlobServiceClient } from '@azure/storage-blob';
 
-/** Contacts and tokens in Cosmos DB, partitioned by the signed-in user, and files in Blob Storage. */
+/** Records in Cosmos DB, partitioned by the signed-in user, and files in Blob Storage. */
 export function azureStores({ credential, cosmosEndpoint, databaseId, blobEndpoint, containerName }) {
   const database = new CosmosClient({ endpoint: cosmosEndpoint, aadCredentials: credential }).database(databaseId);
   const blobs = new BlobServiceClient(blobEndpoint, credential).getContainerClient(containerName);
   const contacts = collection(database.container('people'));
   const tokens = collection(database.container('tokens'));
+  const setup = collection(database.container('setup'));
 
   const files = {
     async put(key, buffer, contentType) {
@@ -29,7 +30,7 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, blobEndpoi
     },
   };
 
-  return { contacts, tokens, files };
+  return { contacts, tokens, setup, files };
 }
 
 function collection(container) {

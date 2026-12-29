@@ -7,6 +7,7 @@ import { ValidationError, details, summary } from './contacts.js';
 import { toCsv, toVcard } from './export.js';
 import { ImageError } from './faces/engine.js';
 import { mcpEndpoint } from './mcp/endpoint.js';
+import { createOrganiser } from './organiser.js';
 import { HttpError, createService } from './service.js';
 import { createTokens } from './tokens.js';
 
@@ -15,10 +16,11 @@ export const MAX_FILE_SIZE = 25 * MB;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function createApp({ contacts, tokens: tokenStore, files, faces, env = process.env, log = console }) {
+export function createApp({ contacts, tokens: tokenStore, files, setup, faces, env = process.env, log = console }) {
   const app = express();
   const auth = authentication(env);
-  const service = createService({ contacts, files, faces, log });
+  const organiser = createOrganiser({ contacts, setup });
+  const service = createService({ contacts, files, faces, organiser, log });
   const tokens = createTokens(tokenStore);
   const upload = (limits) => multer({
     storage: multer.memoryStorage(),
@@ -56,7 +58,7 @@ export function createApp({ contacts, tokens: tokenStore, files, faces, env = pr
     if (Date.now() - health.time > 15000) {
       let ok = auth.ready;
       try {
-        await Promise.all([contacts.ping(), tokenStore.ping(), files.ping()]);
+        await Promise.all([contacts.ping(), tokenStore.ping(), files.ping(), setup.ping()]);
       } catch (error) {
         log.error('Health check failed.', error);
         ok = false;
@@ -77,7 +79,12 @@ export function createApp({ contacts, tokens: tokenStore, files, faces, env = pr
     }
     next();
   });
-  app.use(express.static(path.join(import.meta.dirname, '..', 'public')));
+  const pages = path.join(import.meta.dirname, '..', 'public');
+  app.use(express.static(pages));
+  // Each tab has its own address. The script shows what it names.
+  app.get(['/people', '/settings'], (request, response) => {
+    response.sendFile('index.html', { root: pages });
+  });
 
   const api = express.Router();
   app.use('/api', api);
@@ -117,9 +124,26 @@ export function createApp({ contacts, tokens: tokenStore, files, faces, env = pr
   api.put('/contacts/:id', async (request, response) => {
     person(response, await service.update(request.user.id, request.params.id, request.body));
   });
+  api.patch('/contacts/:id', async (request, response) => {
+    person(response, await service.patch(request.user.id, request.params.id, request.body));
+  });
   api.delete('/contacts/:id', async (request, response) => {
     await service.remove(request.user.id, request.params.id);
     response.status(204).end();
+  });
+
+  api.get('/setup', async (request, response) => {
+    response.json(await organiser.setup(request.user.id));
+  });
+  api.post('/setup/:list', async (request, response) => {
+    response.status(201).json(await organiser.add(request.user.id, request.params.list, request.body));
+  });
+  api.patch('/setup/:list/:id', async (request, response) => {
+    const { list, id } = request.params;
+    response.json(await organiser.change(request.user.id, list, id, request.body));
+  });
+  api.delete('/setup/:list/:id', async (request, response) => {
+    response.json(await organiser.drop(request.user.id, request.params.list, request.params.id));
   });
 
   api.post('/contacts/:id/interactions', async (request, response) => {

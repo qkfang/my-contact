@@ -10,56 +10,42 @@
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar">
-      <div class="brand"><img src="/favicon.svg" alt="">My Contact</div>
-      <nav aria-label="Views">
-        <ul id="views"></ul>
-        <h2>Groups</h2>
-        <ul id="groups"></ul>
+    <header class="topnav">
+      <button type="button" class="icon menu" popovertarget="sidebar" title="Menu" aria-label="Menu"><svg aria-hidden="true"><use href="/icons.svg#menu"></use></svg></button>
+      <a class="brand" href="/people" data-nav><svg aria-hidden="true"><use href="/icons.svg#logo"></use></svg><span>My Contact</span></a>
+      <nav aria-label="Modules">
+        <a href="/people" data-nav data-tab-name="people"><svg aria-hidden="true"><use href="/icons.svg#people"></use></svg>People</a>
       </nav>
-      <ul class="sidebar-end">
-        <li><button type="button" id="open-identify">Who’s in a photo?</button></li>
-        <li><button type="button" id="open-import">Import contacts</button></li>
-        <li><button type="button" id="open-access">AI agent access</button></li>
-        <li><a href="/api/export.csv" download>Export CSV</a></li>
-        <li><a href="/api/export.vcf" download>Export vCard</a></li>
-        <li id="sign-out" hidden><a href="/.auth/logout">Sign out</a></li>
-      </ul>
-    </aside>
+      <nav class="topnav-end" aria-label="Account">
+        <a href="/settings" data-nav data-tab-name="settings" title="Categories and folders"><svg aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></a>
+        <a id="sign-out" href="/.auth/logout" title="Sign out" hidden><svg aria-hidden="true"><use href="/icons.svg#exit"></use></svg><span>Sign out</span></a>
+      </nav>
+    </header>
+
+    <nav id="sidebar" class="sidebar" aria-label="Views" popover>
+      <button type="button" class="icon menu-close" popovertarget="sidebar" popovertargetaction="hide" title="Close menu" aria-label="Close menu"><svg aria-hidden="true"><use href="/icons.svg#close"></use></svg></button>
+      <div id="sidebar-views"></div>
+    </nav>
+    <div class="splitter" data-resize="side" role="separator" aria-orientation="vertical" aria-label="Resize navigation panel" tabindex="0" title="Drag to resize. Double-click to reset."></div>
 
     <main>
       <header class="toolbar">
-        <h1><span id="title">Today</span> <span class="count" id="count"></span></h1>
-        <input type="search" id="search" placeholder="Search name, phone, email, notes…" aria-label="Search">
-        <select id="sort" aria-label="Sort by">
-          <option value="name">Name</option>
-          <option value="recent">Recently updated</option>
-          <option value="company">Company</option>
-          <option value="contacted">Longest since contact</option>
-        </select>
-        <button type="button" class="primary" id="add">Add person</button>
+        <h1><span id="title"></span> <span class="count" id="count"></span></h1>
+        <form role="search" class="search" id="search-form">
+          <svg aria-hidden="true"><use href="/icons.svg#search"></use></svg>
+          <input type="search" id="search" aria-label="Search" autocomplete="off">
+        </form>
+        <select id="sort" aria-label="Sort by" hidden></select>
+        <div class="layouts" id="layouts" role="group" aria-label="Layout" hidden>
+          <button type="button" class="icon" data-layout="list" title="List view" aria-label="List view"><svg aria-hidden="true"><use href="/icons.svg#list"></use></svg></button>
+          <button type="button" class="icon" data-layout="grid" title="Grid view" aria-label="Grid view"><svg aria-hidden="true"><use href="/icons.svg#grid"></use></svg></button>
+        </div>
+        <button type="button" class="primary icon" id="add" hidden><svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg></button>
       </header>
 
-      <div id="today" hidden></div>
-
-      <div class="bulk" id="bulk" hidden>
-        <strong id="selected-count"></strong>
-        <input id="bulk-group" list="group-names" placeholder="Group name" aria-label="Group name">
-        <button type="button" data-bulk="addGroup">Add to group</button>
-        <button type="button" data-bulk="removeGroup">Remove from group</button>
-        <button type="button" data-bulk="favorite">Favorite</button>
-        <button type="button" data-bulk="unfavorite">Unfavorite</button>
-        <button type="button" id="merge">Merge</button>
-        <button type="button" class="danger" data-bulk="delete">Delete</button>
-        <button type="button" id="clear-selection">Clear</button>
-      </div>
-
-      <div class="list-head" id="list-head" hidden>
-        <label><input type="checkbox" id="select-all"> Select all</label>
-      </div>
-      <ul class="list" id="list"></ul>
-      <p class="empty" id="empty" hidden></p>
-      <button type="button" id="more" hidden>Show more</button>
+      <div class="bulk" id="bulk" hidden></div>
+      <label class="check list-head" id="select-shown" hidden><input type="checkbox"> Select all</label>
+      <div id="content"></div>
     </main>
   </div>
 
@@ -93,6 +79,8 @@
         <label>Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
         <label class="wide">How we met <input name="howWeMet" maxlength="500" placeholder="Uni orientation, 2012…"></label>
         <label class="wide">Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
+        <label>Category <select name="categoryId"></select></label>
+        <label>Folder <select name="folderId"></select></label>
         <label>Company <input name="company" maxlength="200"></label>
         <label>Job title <input name="jobTitle" maxlength="200"></label>
         <label>Birthday <input name="birthday" placeholder="1990-05-23 or 05-23"></label>

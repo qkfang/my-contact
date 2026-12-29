@@ -10,8 +10,8 @@ export async function localStores(folder) {
   if (folder) await mkdir(fileFolder, { recursive: true });
 
   const filePath = (key) => path.join(fileFolder, key.replace(/[^a-zA-Z0-9-]/g, '_'));
-  const [contacts, tokens] = await Promise.all(
-    ['contacts.json', 'tokens.json'].map((name) => collection(folder && path.join(folder, name))),
+  const [contacts, tokens, setup] = await Promise.all(
+    ['contacts.json', 'tokens.json', 'setup.json'].map((name) => collection(folder && path.join(folder, name))),
   );
 
   const files = {
@@ -39,7 +39,7 @@ export async function localStores(folder) {
     async ping() {},
   };
 
-  return { contacts, tokens, files };
+  return { contacts, tokens, setup, files };
 }
 
 /** Records that each belong to one owner, saved to a JSON file when a path is given. */

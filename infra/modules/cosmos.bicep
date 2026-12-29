@@ -61,6 +61,18 @@ resource tokens 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2
   }
 }
 
+// One record for each user, with their categories and folders.
+resource setup 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: 'setup'
+  properties: {
+    resource: {
+      id: 'setup'
+      partitionKey: { paths: ['/ownerId'], kind: 'Hash', version: 2 }
+    }
+  }
+}
+
 resource appData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
   parent: account
   name: guid(account.id, appPrincipalId, 'data-contributor')

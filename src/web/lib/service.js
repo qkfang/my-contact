@@ -67,7 +67,7 @@ const addInteractionTo = (record, entry) => {
 };
 
 /** Everything that can be done with one user's people, for both the web page and MCP. */
-export function createService({ contacts, files, faces, log = console }) {
+export function createService({ contacts, files, faces, organiser, log = console }) {
   const removeBlobs = (keys) => pool(keys, (key) =>
     files.remove(key).catch((error) => log.error(`Could not delete the file ${key}.`, error)));
   const blobsOf = (record) => [...(record.files ?? []).map((f) => f.blob), record.photo?.blob].filter(Boolean);
@@ -137,15 +137,22 @@ export function createService({ contacts, files, faces, log = console }) {
       await retarget(ownerId, [id]);
     },
 
-    create: (ownerId, input) => contacts.create(newRecord(ownerId, normalize(input))),
-
-    update(ownerId, id, input) {
+    create: async (ownerId, input) => {
       const fields = normalize(input);
+      await organiser.check(ownerId, fields);
+      return contacts.create(newRecord(ownerId, fields));
+    },
+
+    async update(ownerId, id, input) {
+      const fields = normalize(input);
+      await organiser.check(ownerId, fields, await get(ownerId, id));
       return change(ownerId, id, (current) => ({ ...current, ...fields }));
     },
 
     /** Changes only the fields that are given. */
-    patch(ownerId, id, input) {
+    async patch(ownerId, id, input) {
+      const existing = await get(ownerId, id);
+      await organiser.check(ownerId, normalize({ ...existing, ...input }), existing);
       return change(ownerId, id, (current) => ({ ...current, ...normalize({ ...current, ...input }) }));
     },
 
@@ -153,14 +160,19 @@ export function createService({ contacts, files, faces, log = console }) {
       const chosen = idList(ids, 1, 10000);
       const group = typeof value === 'string' ? value.trim().slice(0, 60) : '';
       const same = (g) => g.toLowerCase() === group.toLowerCase();
+      // For these two the value is an id, and blank takes the person out.
+      const filed = { setFolder: 'folderId', setCategory: 'categoryId' }[action];
       const edits = {
         favorite: (c) => ({ ...c, favorite: true }),
         unfavorite: (c) => ({ ...c, favorite: false }),
         addGroup: (c) => ({ ...c, groups: c.groups.some(same) ? c.groups : [...c.groups, group] }),
         removeGroup: (c) => ({ ...c, groups: c.groups.filter((g) => !same(g)) }),
+        setFolder: (c) => ({ ...c, folderId: group || null }),
+        setCategory: (c) => ({ ...c, categoryId: group || null }),
       };
       if (action !== 'delete' && !Object.hasOwn(edits, action)) throw new ValidationError('Unknown action.');
       if (action.endsWith('Group') && !group) throw new ValidationError('Enter a group name.');
+      if (filed) await organiser.check(ownerId, { [filed]: group || null });
 
       const changed = [];
       await pool(chosen, async (id) => {
