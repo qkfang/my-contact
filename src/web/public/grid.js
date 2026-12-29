@@ -1,5 +1,5 @@
 // What the tabs share: the navigation panel's items and the editable grid.
-import { attempt, h, icon, toast } from './ui.js';
+import { $, attempt, h, icon, toast } from './ui.js';
 
 /* Navigation panel */
 
@@ -85,3 +85,10 @@ export function queueSave(row, work) {
 
 export const settled = () => Promise.all(saves.values());
 export const saving = () => waiting > 0;
+export const failed = () => Boolean($('#content tr.failed'));
+
+/** What a bulk action waits for. It does not run over a change that was not saved. */
+export async function readyForBulk() {
+  await settled();
+  if (failed()) throw new Error('Fix the row that was not saved first.');
+}

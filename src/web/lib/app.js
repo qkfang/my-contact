@@ -112,12 +112,15 @@ export function createApp({
   api.get('/contacts', async (request, response) => {
     response.json((await service.list(request.user.id)).map(summary));
   });
+  api.get('/trash', async (request, response) => {
+    response.json((await service.trash(request.user.id)).map(summary));
+  });
   api.post('/contacts', async (request, response) => {
     person(response, await service.create(request.user.id, request.body), 201);
   });
   api.post('/contacts/bulk', async (request, response) => {
     const { action, ids, value } = request.body ?? {};
-    response.json({ changed: await service.bulk(request.user.id, String(action), ids, value) });
+    response.json(await service.bulk(request.user.id, String(action), ids, value));
   });
   api.post('/contacts/merge', async (request, response) => {
     person(response, await service.merge(request.user.id, request.body?.ids));
@@ -184,7 +187,8 @@ export function createApp({
     response.json({ ...details(record), face });
   });
   api.get('/contacts/:id/photo', async (request, response) => {
-    const { photo } = await service.get(request.user.id, request.params.id);
+    // The Trash view shows photos too.
+    const { photo } = await service.get(request.user.id, request.params.id, { trashed: true });
     if (!photo) throw new HttpError(404, 'Not found.');
     // The page asks for a new address when the picture changes.
     await send(response, photo.blob, { 'Content-Type': photo.contentType, 'Cache-Control': 'private, max-age=31536000' });

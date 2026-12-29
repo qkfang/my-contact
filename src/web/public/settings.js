@@ -105,7 +105,7 @@ export function settingsPage(params) {
   return {
     title,
     count: state.setup[tab].length,
-    search: null, add: null, layout: null, sorts: null, bulk: null, ids: [], more: false,
+    search: null, add: null, layout: null, sorts: null, bulk: null, more: false,
     sidebar: [h('ul', {}, Object.entries(TABS).map(([id, t]) => navItem({
       url: href('settings', { tab: id }), symbol: t.symbol, label: t.title, current: id === tab,
       count: state.setup[id].length,

@@ -47,7 +47,8 @@ export function graphOf(people) {
   const graph = new Map(people.map((p) => [p.id, []]));
   const add = (from, to, type) => {
     const edges = graph.get(from);
-    if (graph.has(to) && from !== to && !edges.some((e) => e.id === to)) edges.push({ id: to, type });
+    // Someone in Trash is not among the people, although links to them are kept.
+    if (edges && graph.has(to) && from !== to && !edges.some((e) => e.id === to)) edges.push({ id: to, type });
   };
   for (const person of people) {
     for (const { id, type } of person.relations ?? []) {

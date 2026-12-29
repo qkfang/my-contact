@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { buffer as readAll } from 'node:stream/consumers';
 import {
-  MAX_INTERACTIONS, ValidationError, isValidDate, mergeFields, normalize,
+  MAX_INTERACTIONS, ValidationError, isValidDate, mergeFields, normalize, textList,
 } from './contacts.js';
 import { ImageError } from './faces/engine.js';
 import { matchFaces } from './faces/match.js';
@@ -28,6 +29,15 @@ export class HttpError extends Error {
 }
 const notFound = () => new HttpError(404, 'Not found.');
 const now = () => new Date().toISOString();
+// The time of the last change is also a record's version, so it moves on every time.
+const after = (previous) => new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+
+/** A save that says which version it was made from is refused when there is a newer one. */
+function checkVersion(version, current) {
+  if (version !== undefined && version !== current.updatedAt) {
+    throw new HttpError(409, 'This person was changed somewhere else. Reload the page to see the latest version.');
+  }
+}
 
 /** Runs work on a few items at a time, so a large import does not flood the database. */
 async function pool(items, work, size = 8) {
@@ -72,36 +82,73 @@ export function createService({ contacts, files, faces, organiser, log = console
     files.remove(key).catch((error) => log.error(`Could not delete the file ${key}.`, error)));
   const blobsOf = (record) => [...(record.files ?? []).map((f) => f.blob), record.photo?.blob].filter(Boolean);
 
-  const get = async (ownerId, id) => {
+  // Someone in Trash is treated as gone by everything except Trash itself.
+  const get = async (ownerId, id, { trashed = false } = {}) => {
     const record = typeof id === 'string' && (await contacts.get(ownerId, id));
-    if (!record) throw notFound();
+    if (!record || (record.trashedAt && !trashed)) throw notFound();
     return record;
   };
   const change = async (ownerId, id, edit) => {
-    const record = await contacts.update(ownerId, id, (current) => ({ ...edit(current), updatedAt: now() }));
+    const record = await contacts.update(ownerId, id, (current) => {
+      if (current.trashedAt) throw notFound();
+      return { ...edit(current), updatedAt: after(current.updatedAt) };
+    });
     if (!record) throw notFound();
     return record;
   };
-  const list = (ownerId) => contacts.list(ownerId);
+  const list = async (ownerId) => {
+    const all = await contacts.list(ownerId);
+    const trashed = new Set(all.filter((r) => r.trashedAt).map((r) => r.id));
+    return all.filter((r) => !trashed.has(r.id))
+      .map((r) => ({ ...r, relations: (r.relations ?? []).filter((e) => !trashed.has(e.id)) }));
+  };
+  const toTrash = (current) => ({ ...current, trashedAt: now(), updatedAt: after(current.updatedAt) });
 
-  /** Points other people's relations somewhere else, or drops them. */
+  /** Drops everyone's links to people who are gone, or adds the same links to who they were merged into. */
   const retarget = async (ownerId, from, to) => {
     const gone = new Set(from);
-    const affected = (await list(ownerId)).filter((r) => r.relations?.some((e) => gone.has(e.id)));
+    const affected = (await contacts.list(ownerId))
+      .filter((r) => !gone.has(r.id) && r.relations?.some((e) => gone.has(e.id)));
     await pool(affected, (r) => contacts.update(ownerId, r.id, (current) => {
-      const relations = [];
-      for (const edge of current.relations) {
-        const id = gone.has(edge.id) ? to : edge.id;
-        if (id && id !== current.id && !relations.some((e) => e.id === id)) relations.push({ ...edge, id });
+      // Links to a merged person stay, so that restoring them brings the links back.
+      const relations = to ? [...current.relations] : current.relations.filter((e) => !gone.has(e.id));
+      if (to && current.id !== to && !relations.some((e) => e.id === to)) {
+        relations.push({ ...current.relations.find((e) => gone.has(e.id)), id: to });
       }
-      return { ...current, relations, updatedAt: now() };
+      return { ...current, relations, updatedAt: after(current.updatedAt) };
     }));
   };
 
-  const remove = async (ownerId, id) => {
-    const record = await contacts.remove(ownerId, id);
-    if (record) await removeBlobs(blobsOf(record));
-    return Boolean(record);
+  /** Copies the blobs of file or photo entries to another person, noting what was written. */
+  const copyBlobs = async (ownerId, id, entries, written) => {
+    const copies = [];
+    for (const entry of entries) {
+      const source = await files.open(entry.blob);
+      if (!source) continue;
+      const blob = `${ownerId}/${id}/${randomUUID()}`;
+      await files.put(blob, await readAll(source.stream), entry.contentType);
+      written.push(blob);
+      copies.push({ ...entry, blob });
+    }
+    return copies;
+  };
+
+  /** Links and learned faces stay with the original, so that maps and photo matching are not doubled. */
+  const duplicate = async (ownerId, record) => {
+    const id = randomUUID();
+    const written = [];
+    const suffix = ' (copy)';
+    const fields = normalize({ ...record, name: `${record.name.slice(0, 200 - suffix.length)}${suffix}` });
+    try {
+      const attached = await copyBlobs(ownerId, id, record.files ?? [], written);
+      const [photo = null] = await copyBlobs(ownerId, id, record.photo ? [record.photo] : [], written);
+      await contacts.create({
+        ...newRecord(ownerId, fields, id), interactions: record.interactions ?? [], files: attached, photo,
+      });
+    } catch (error) {
+      await removeBlobs(written);
+      throw error;
+    }
   };
 
   const requireFaces = async () => {
@@ -132,9 +179,12 @@ export function createService({ contacts, files, faces, organiser, log = console
   return {
     list,
     get,
+    /** Those in Trash, the latest first. */
+    trash: async (ownerId) => (await contacts.list(ownerId)).filter((r) => r.trashedAt)
+      .sort((a, b) => b.trashedAt.localeCompare(a.trashedAt)),
+    /** Moves to Trash. */
     remove: async (ownerId, id) => {
-      if (!(await remove(ownerId, id))) throw notFound();
-      await retarget(ownerId, [id]);
+      await change(ownerId, id, toTrash);
     },
 
     create: async (ownerId, input) => {
@@ -146,56 +196,99 @@ export function createService({ contacts, files, faces, organiser, log = console
     async update(ownerId, id, input) {
       const fields = normalize(input);
       await organiser.check(ownerId, fields, await get(ownerId, id));
-      return change(ownerId, id, (current) => ({ ...current, ...fields }));
+      return change(ownerId, id, (current) => {
+        checkVersion(input.version, current);
+        // Clients that do not know about archiving leave it as it was.
+        return { ...current, ...fields, ...(input.archived === undefined && { archived: current.archived }) };
+      });
     },
 
     /** Changes only the fields that are given. */
     async patch(ownerId, id, input) {
       const existing = await get(ownerId, id);
       await organiser.check(ownerId, normalize({ ...existing, ...input }), existing);
-      return change(ownerId, id, (current) => ({ ...current, ...normalize({ ...current, ...input }) }));
+      return change(ownerId, id, (current) => {
+        checkVersion(input.version, current);
+        return { ...current, ...normalize({ ...current, ...input }) };
+      });
     },
 
+    /** Says how many people were changed, and how many of those chosen were not. */
     async bulk(ownerId, action, ids, value) {
       const chosen = idList(ids, 1, 10000);
-      const group = typeof value === 'string' ? value.trim().slice(0, 60) : '';
-      const same = (g) => g.toLowerCase() === group.toLowerCase();
-      // For these two the value is an id, and blank takes the person out.
-      const filed = { setFolder: 'folderId', setCategory: 'categoryId' }[action];
+      const id = typeof value === 'string' ? value.trim().slice(0, 60) : '';
+      const groups = textList(Array.isArray(value) ? value : String(value ?? '').split(/[,;，]/), 60);
+      const named = new Set(groups.map((g) => g.toLowerCase()));
+      // For these the value holds ids, and blank takes the person out. "file" keeps what it does not name.
+      const filing = {
+        setFolder: { folderId: id || null },
+        setCategory: { categoryId: id || null },
+        file: Object.fromEntries(['folderId', 'categoryId']
+          .filter((field) => value?.[field] !== undefined).map((field) => [field, value[field] || null])),
+      }[action];
       const edits = {
-        favorite: (c) => ({ ...c, favorite: true }),
-        unfavorite: (c) => ({ ...c, favorite: false }),
-        addGroup: (c) => ({ ...c, groups: c.groups.some(same) ? c.groups : [...c.groups, group] }),
-        removeGroup: (c) => ({ ...c, groups: c.groups.filter((g) => !same(g)) }),
-        setFolder: (c) => ({ ...c, folderId: group || null }),
-        setCategory: (c) => ({ ...c, categoryId: group || null }),
+        favorite: () => ({ favorite: true }),
+        unfavorite: () => ({ favorite: false }),
+        addGroup: (c) => ({ groups: textList([...c.groups, ...groups], 60) }),
+        removeGroup: (c) => ({ groups: c.groups.filter((g) => !named.has(g.toLowerCase())) }),
+        setFolder: () => filing,
+        setCategory: () => filing,
+        file: () => filing,
+        delete: () => ({ trashedAt: now() }),
+        restore: () => ({ trashedAt: null }),
       };
-      if (action !== 'delete' && !Object.hasOwn(edits, action)) throw new ValidationError('Unknown action.');
-      if (action.endsWith('Group') && !group) throw new ValidationError('Enter a group name.');
-      if (filed) await organiser.check(ownerId, { [filed]: group || null });
+      if (!['duplicate', 'purge'].includes(action) && !Object.hasOwn(edits, action)) {
+        throw new ValidationError('Unknown action.');
+      }
+      if (action.endsWith('Group') && !groups.length) throw new ValidationError('Enter a group name.');
+      if (filing) {
+        if (!Object.keys(filing).length) throw new ValidationError('Choose a folder or a category.');
+        await organiser.check(ownerId, filing);
+      }
 
-      const changed = [];
-      await pool(chosen, async (id) => {
-        const done = action === 'delete'
-          ? await remove(ownerId, id)
-          : await contacts.update(ownerId, id, (c) => ({ ...edits[action](c), updatedAt: now() }));
-        if (done) changed.push(id);
+      // Only these two apply to what is in Trash, and they apply to nothing else.
+      const inTrash = action === 'restore' || action === 'purge';
+      const done = [];
+      await pool(chosen, async (personId) => {
+        const record = await contacts.get(ownerId, personId);
+        if (!record || Boolean(record.trashedAt) !== inTrash) return;
+        if (action === 'duplicate') {
+          await duplicate(ownerId, record);
+        } else if (action === 'purge') {
+          await contacts.remove(ownerId, personId);
+          await removeBlobs(blobsOf(record));
+        } else {
+          const same = Object.entries(edits[action](record))
+            .every(([field, next]) => JSON.stringify(record[field] ?? null) === JSON.stringify(next));
+          if (same) return;
+          await contacts.update(ownerId, personId,
+            (current) => ({ ...current, ...edits[action](current), updatedAt: after(current.updatedAt) }));
+        }
+        done.push(personId);
       });
-      if (action === 'delete') await retarget(ownerId, changed);
-      return changed.length;
+      if (action === 'purge') await retarget(ownerId, done);
+      return { changed: done.length, unchanged: chosen.length - done.length };
     },
 
-    // The first person keeps their details and gains what the others have.
+    // The first person keeps their details and gains what the others have. The others go to Trash.
     async merge(ownerId, ids) {
       const [keepId, ...otherIds] = idList(ids, 2, 20);
+      const keeper = await get(ownerId, keepId);
       const others = [];
       for (const id of otherIds) others.push(await get(ownerId, id));
       const merging = new Set([keepId, ...otherIds]);
-      let unused = [];
-      const merged = await change(ownerId, keepId, (current) => {
-        unused = [];
-        return others.reduce((target, other) => {
-          if (target.photo && other.photo) unused.push(other.photo.blob);
+      const written = [];
+      let merged;
+      try {
+        // Those going to Trash keep their files, so that they can be restored. The kept person gets copies.
+        const sources = [];
+        let needsPhoto = !keeper.photo;
+        for (const other of others) {
+          const [photo = null] = await copyBlobs(ownerId, keepId, needsPhoto && other.photo ? [other.photo] : [], written);
+          if (photo) needsPhoto = false;
+          sources.push({ ...other, photo, files: await copyBlobs(ownerId, keepId, other.files, written) });
+        }
+        merged = await change(ownerId, keepId, (current) => sources.reduce((target, other) => {
           const relations = [...(target.relations ?? []), ...(other.relations ?? [])]
             .filter((e, i, all) => !merging.has(e.id) && all.findIndex((o) => o.id === e.id) === i);
           // A face stays tied to its photo only when that photo is the one kept.
@@ -209,11 +302,12 @@ export function createService({ contacts, files, faces, organiser, log = console
             faces: keepFaces([...(target.faces ?? []), ...otherFaces]),
             photo: target.photo ?? other.photo,
           };
-        }, current);
-      });
-      // Their files now belong to the merged record, so only the records are removed.
-      for (const id of otherIds) await contacts.remove(ownerId, id);
-      await removeBlobs(unused);
+        }, current));
+      } catch (error) {
+        await removeBlobs(written);
+        throw error;
+      }
+      for (const id of otherIds) await contacts.update(ownerId, id, toTrash);
       await retarget(ownerId, otherIds, keepId);
       return merged;
     },

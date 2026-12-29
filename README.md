@@ -5,7 +5,9 @@ A personal relationship manager for the people around you, written in Node.js. I
 ## What it does
 
 - **Today:** birthdays coming up, people you meant to get in touch with, and recent activity.
-- **People:** contact details, who they are, how you met, groups, notes and reminders. Search, sort, select several to group, favorite, merge or delete. Show them as a list, or as a grid that saves as you type. The grid of one folder has no Folder column, and the grid of one category has no Category column.
+- **People:** contact details, who they are, how you met, groups, notes and reminders. Show them as a list, or as a grid that saves as you type. Search and sort. The grid of one folder has no Folder column, and the grid of one category has no Category column. A save is refused, and the row turns red, when the person was changed somewhere else in the meantime.
+- **Several at once:** tick people, or Shift-click and Ctrl-click rows, then move them to a folder or category, add or remove groups, favorite, duplicate, merge or delete. **Compare** shows two people side by side.
+- **Trash:** deleting or merging moves people to Trash. Restore them there, or delete them permanently. Until then they are left out of search, reminders, exports, face matching and AI agents.
 - **Categories and folders:** set up your own in **Settings**, then move people between them by dragging, in the grid or several at once. Exports do not include them.
 - **Relationships:** link people as spouse, parent, friend, colleague and more. Each link reads correctly from both sides. A map shows the people around someone, lists connections through others ("their spouse → sibling"), and suggests links for people with the same address, family name or company.
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
@@ -43,7 +45,7 @@ Importing again skips people already there, or adds their new details.
 Faces are found with [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT) and compared with [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) (Apache 2.0). Both run inside the web app, so pictures are not sent to another service. Azure AI Face is not used, because Microsoft only offers face identification to approved enterprise customers.
 
 - A match is shown as **likely** or **possible**. It can be wrong, especially for relatives, children, old photos and small or side-on faces.
-- A face description is 128 numbers kept with the person. It is never sent to the browser or included in exports, but it is biometric data about someone else. **Forget face** removes it, and so does deleting the person.
+- A face description is 128 numbers kept with the person. It is never sent to the browser or included in exports, but it is biometric data about someone else. **Forget face** removes it, and so does deleting the person permanently.
 
 ## Connect an AI agent
 

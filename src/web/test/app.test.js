@@ -43,9 +43,12 @@ test('a person can be added, changed, logged against and deleted with their file
 
   const [record] = await stores.contacts.list('local');
   assert.equal((await call(url, { method: 'DELETE' })).status, 204);
+  assert.equal((await call(url)).status, 404);
+  // Deleting moves to Trash. The files go when the person is deleted for good.
+  assert.ok(await stores.files.open(record.files[0].blob));
+  await call('/api/contacts/bulk', { method: 'POST', body: { action: 'purge', ids: [record.id] } });
   assert.equal(await stores.files.open(record.files[0].blob), null);
   assert.equal(await stores.files.open(record.photo.blob), null);
-  assert.equal((await call(url)).status, 404);
 });
 
 test('merging moves details and files to the person who is kept', async (t) => {

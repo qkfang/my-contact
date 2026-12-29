@@ -102,6 +102,7 @@
       <label>Websites and social links <textarea name="links" rows="2" placeholder="One per line"></textarea></label>
       <label>Notes <textarea name="notes" rows="4" maxlength="20000" placeholder="Likes, family, things to remember…"></textarea></label>
       <label class="check"><input type="checkbox" name="favorite"> Favorite</label>
+      <label class="check"><input type="checkbox" name="archived"> Archived</label>
       <footer>
         <button type="button" class="danger" id="delete">Delete</button>
         <span class="spacer"></span>
@@ -232,7 +233,7 @@
   <dialog id="merge-dialog" aria-labelledby="merge-title">
     <form method="dialog">
       <h2 id="merge-title">Merge people</h2>
-      <p>Choose the record to keep. It gains the other details, relationships, files and activity, and the others are deleted.</p>
+      <p>Choose the person to keep. They keep their details and gain the others' missing details, groups, notes, relationships, files and activity. The others move to Trash.</p>
       <div id="merge-choices"></div>
       <footer>
         <span class="spacer"></span>
@@ -241,6 +242,8 @@
       </footer>
     </form>
   </dialog>
+
+  <dialog id="compare" aria-labelledby="compare-title"><div id="compare-body"></div></dialog>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>
 </body>

@@ -138,6 +138,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .bulk select { width: auto; max-width: 13rem; }
 .bulk input:not([type=checkbox]) { width: 11rem; }
 .bulk [data-end] { margin-left: auto; }
+.bulk-groups { display: flex; flex-wrap: wrap; gap: .5rem; padding-left: .5rem; border-left: 1px solid var(--line); }
 .list-head { margin: 0; padding: 0 .6rem; color: var(--muted); }
 .empty { padding: 1.5rem .6rem; color: var(--muted); }
 #more { align-self: center; flex: none; }
@@ -185,7 +186,10 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .grid td input:not([type=checkbox]), .grid td select { padding: .35rem .5rem; border-color: transparent; background: var(--bg); }
 .grid td select { min-width: 8rem; }
 .grid td :is(input, select):hover, .grid td :is(input, select):focus { border-color: var(--line); }
-.grid tr.failed td, .grid tr.failed :is(input, select) { background: var(--bad-bg); }
+/* Archived rows are gray, and ticked rows are marked. */
+.grid tbody tr.archived :is(td, input:not([type=checkbox]), select), .list li.archived { background: light-dark(#e8eaed, #262b34); color: var(--muted); }
+.grid tbody tr:has(.pick input:checked) :is(td, input:not([type=checkbox]), select), .list li:has(> input:checked) { background: var(--selected); }
+.grid tbody tr.failed td, .grid tbody tr.failed :is(input, select) { background: var(--bad-bg); }
 .grid .fav { position: relative; display: grid; place-items: center; height: 34px; margin: 0; cursor: pointer; }
 .grid .fav input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .grid .fav svg { pointer-events: none; color: var(--muted); }
@@ -249,6 +253,22 @@ table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { padding: .3rem .5rem; border-bottom: 1px solid var(--line); text-align: left; }
 tr.duplicate { color: var(--muted); }
 #merge-dialog p { margin: .5rem 0; }
+
+/* Compare */
+#compare { width: min(80rem, calc(100vw - 1rem)); height: calc(100dvh - 2rem); }
+.compare-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr) 5rem minmax(0, 1fr); align-items: start; gap: .6rem; padding: .25rem .5rem; border-radius: var(--radius); }
+.compare-row.differs { background: var(--selected); }
+.compare-row .name { padding-top: .45rem; font-weight: 500; }
+.compare-row .side { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.compare-row .cell { min-width: 0; overflow-wrap: anywhere; }
+.compare-row .cell > input[type=checkbox] { margin-top: .6rem; }
+.compare-row .cell > small, .compare-row .cell > ul { display: block; padding-top: .45rem; font-size: .85rem; }
+.compare-row .row .label { width: 6.2rem !important; }
+.compare-row .moves { display: flex; justify-content: center; gap: .2rem; }
+.compare-row .moves .icon { padding: .45rem .5rem; }
+#compare input.merged, #compare select.merged, #compare textarea.merged, #compare .merged input { border-color: var(--accent); }
+.compare-actions { display: flex; gap: .5rem; }
+.compare-end { position: sticky; bottom: -1.2rem; padding-block: .6rem; border-radius: 0; background: var(--bg); }
 
 /* Relationships */
 .related { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem; margin-top: .8rem; }
@@ -329,7 +349,11 @@ pre { margin: .3rem 0 0; padding: .6rem; overflow: auto; border-radius: var(--ra
   .sidebar li a, .sidebar li button { padding-block: .6rem; }
   main { padding: 0 .7rem; }
   #content { overflow: visible; }
-  #content > .grid { min-height: 70vh; }
+  #content > .grid { min-height: 70vh; max-height: 80vh; }
+  .compare-row { grid-template-columns: minmax(0, 1fr) 2.4rem minmax(0, 1fr); gap: .3rem; }
+  .compare-row > .name { grid-column: 1 / -1; }
+  .compare-row .moves { flex-direction: column; align-items: center; }
+  .compare-row .row { flex-wrap: wrap; }
   .search { flex: 1 0 100%; order: 1; }
   .list li { gap: .5rem; padding-inline: 0; }
   .list .reach, .list .chips .chip { display: none; }

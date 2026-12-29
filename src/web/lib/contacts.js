@@ -46,7 +46,7 @@ function labelled(list, field) {
   return uniqueBy(items, itemKeys[field]).slice(0, MAX_ITEMS);
 }
 
-function textList(list, max) {
+export function textList(list, max) {
   if (!Array.isArray(list)) return [];
   return uniqueBy(list.map((item) => text(item, max)), (item) => item.toLowerCase()).slice(0, MAX_ITEMS);
 }
@@ -81,6 +81,7 @@ export function normalize(input) {
   contact.categoryId = text(input.categoryId, 60) || null;
   contact.folderId = text(input.folderId, 60) || null;
   contact.favorite = input.favorite === true;
+  contact.archived = input.archived === true;
   const days = input.keepInTouchDays;
   if (days !== null && days !== undefined && days !== '' && days !== 0) {
     if (!Number.isInteger(days) || days < 1 || days > 3650) {

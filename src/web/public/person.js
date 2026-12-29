@@ -11,6 +11,8 @@ const dialog = $('#person');
 const form = $('#details');
 let person = null;
 let dirty = false;
+// The record that the Details form was filled from. Its updatedAt is the version that Save sends.
+let filled = null;
 let tab = 'details';
 
 const ROWS = {
@@ -19,14 +21,33 @@ const ROWS = {
   addresses: { type: 'text', placeholder: 'Street, city, postcode', label: 'home' },
 };
 
-function addRow(field, item = { label: ROWS[field].label, value: '' }) {
+/** One phone number, email address or address, with its label. */
+export function itemRow(field, item = { label: ROWS[field].label, value: '' }) {
   const element = h('div', { class: 'row' },
     h('input', { class: 'label', list: 'labels', value: item.label, placeholder: 'Label', 'aria-label': 'Label', maxlength: 40 }),
     h('input', { class: 'value', type: ROWS[field].type, value: item.value, placeholder: ROWS[field].placeholder, 'aria-label': ROWS[field].placeholder }),
-    h('button', { type: 'button', class: 'icon', 'aria-label': 'Remove', onclick: () => { element.remove(); dirty = true; } }, '✕'));
+    h('button', {
+      type: 'button', class: 'icon', 'aria-label': 'Remove',
+      onclick: () => {
+        // Removing is a change, which the dialog has to hear about before the row is gone.
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.remove();
+      },
+    }, '✕'));
+  return element;
+}
+
+export const readRows = (holder) => $$('.row', holder)
+  .map((r) => ({ label: $('.label', r).value, value: $('.value', r).value }))
+  .filter((item) => item.value.trim());
+
+function addRow(field, item) {
+  const element = itemRow(field, item);
   $(`[data-rows="${field}"]`).append(element);
   return element;
 }
+
+export const mayClosePerson = () => !dirty || confirm('Discard your changes?');
 
 function showTab(name) {
   tab = name;
@@ -94,6 +115,7 @@ function fillForm() {
     form.elements.groups.value = person.groups.join(', ');
     form.elements.links.value = person.links.join('\n');
     form.elements.favorite.checked = person.favorite;
+    form.elements.archived.checked = Boolean(person.archived);
     const days = person.keepInTouchDays;
     if (days && !$(`option[value="${days}"]`, form.elements.keepInTouchDays)) {
       form.elements.keepInTouchDays.append(h('option', { value: days }, `Every ${days} days`));
@@ -101,6 +123,7 @@ function fillForm() {
     form.elements.keepInTouchDays.value = days ?? '';
   }
   $('#delete').hidden = !person;
+  filled = person;
   dirty = false;
 }
 
@@ -143,6 +166,12 @@ function renderExtras() {
   });
 }
 
+const EDITABLE = [
+  'name', 'nickname', 'relationship', 'howWeMet', 'groups', 'company', 'jobTitle', 'birthday', 'keepInTouchDays',
+  'categoryId', 'folderId', 'phones', 'emails', 'addresses', 'links', 'notes', 'favorite', 'archived',
+];
+const editable = (record) => JSON.stringify(EDITABLE.map((field) => record[field] || null));
+
 /** Takes in what the server now holds, without touching what is being typed in the form. */
 function saved(updated) {
   const { interactions, files, face, ...summary } = updated;
@@ -151,6 +180,12 @@ function saved(updated) {
   else state.contacts[index] = summary;
   if (person?.id === updated.id || !person) {
     person = updated;
+    // The newer version is taken on only with the values it belongs to. A form with changes of its own
+    // keeps the old one, so that saving it is refused instead of overwriting someone else's change.
+    if (filled?.id === updated.id) {
+      if (editable(filled) === editable(updated)) filled = updated;
+      else if (!dirty) fillForm();
+    }
     renderHeader();
     renderExtras();
     if (dialog.open) setParam('id', person.id);
@@ -185,9 +220,7 @@ export function closePerson() {
 
 const readForm = () => {
   const value = (name) => form.elements[name].value;
-  const rows = (field) => $$(`[data-rows="${field}"] .row`)
-    .map((r) => ({ label: $('.label', r).value, value: $('.value', r).value }))
-    .filter((item) => item.value.trim());
+  const rows = (field) => readRows($(`[data-rows="${field}"]`));
   return {
     name: value('name'),
     nickname: value('nickname'),
@@ -206,6 +239,9 @@ const readForm = () => {
     links: value('links').split('\n').map((l) => l.trim()).filter(Boolean),
     notes: value('notes'),
     favorite: form.elements.favorite.checked,
+    archived: form.elements.archived.checked,
+    // Refused when the person was changed somewhere else in the meantime.
+    version: filled?.updatedAt,
   };
 };
 
@@ -230,7 +266,7 @@ for (const button of $$('[data-add]')) {
 for (const button of $$('[role="tab"]', dialog)) button.addEventListener('click', () => showTab(button.dataset.tab));
 
 $('#delete').addEventListener('click', attempt(async () => {
-  if (!confirm(`Delete ${person.name}, with their files and activity? This cannot be undone.`)) return;
+  if (!confirm(`Move ${person.name} to Trash?`)) return;
   await api(`/contacts/${person.id}`, { method: 'DELETE' });
   dirty = false;
   dialog.close();

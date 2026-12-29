@@ -22,7 +22,7 @@ export const svg = (tag, attributes = {}, ...children) =>
 export const icon = (name, attributes = {}) =>
   svg('svg', { 'aria-hidden': 'true', ...attributes }, svg('use', { href: `/icons.svg#${name}` }));
 
-export const state = { contacts: [], setup: { categories: [], folders: [] }, me: null };
+export const state = { contacts: [], trash: [], setup: { categories: [], folders: [] }, me: null };
 const listeners = [];
 export const onChange = (listener) => listeners.push(listener);
 export const changed = () => listeners.forEach((listener) => listener());
@@ -42,12 +42,14 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
-  if (!response.ok || data === null) throw new Error(data?.error ?? `The request failed (${response.status}).`);
+  if (!response.ok || data === null) {
+    throw Object.assign(new Error(data?.error ?? `The request failed (${response.status}).`), { status: response.status });
+  }
   return data;
 }
 
 export async function load() {
-  state.contacts = await api('/contacts');
+  [state.contacts, state.trash] = await Promise.all([api('/contacts'), api('/trash')]);
   changed();
 }
 

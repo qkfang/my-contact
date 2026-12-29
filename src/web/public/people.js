@@ -1,17 +1,19 @@
 // The People tab: Today, the list and grid of people, and what can be done with several.
 import { openAccess } from './access.js';
 import {
-  favourite, layoutOf, navButton, navItem, pickCell, pickHeader, queueSave, section, settled, setSort, sortHeader,
+  favourite, layoutOf, navButton, navItem, pickCell, pickHeader, queueSave, readyForBulk, section, setSort, sortHeader,
   sortOf,
 } from './grid.js';
+import { openCompare } from './compare.js';
 import { openImport } from './import.js';
 import { NONE, byName, descendants, folderNodes, matchesWords, sortBy } from './organise.js';
-import { closePerson, openPerson, shownPerson } from './person.js';
+import { closePerson, mayClosePerson, openPerson, shownPerson } from './person.js';
 import { openIdentify } from './photos.js';
 import { dueIn, graphOf, isoDay, nextBirthday } from './relations.js';
 import { href, setParam } from './router.js';
 import {
-  $, api, attempt, avatar, byId, filingOptions, formatDay, h, icon, inDays, load, nameIn, state, toast, today,
+  $, $$, api, attempt, avatar, byId, filingOptions, formatDay, formatIso, h, icon, inDays, load, nameIn, state, toast,
+  today,
 } from './ui.js';
 
 const searchText = (c) => [
@@ -42,6 +44,7 @@ const VIEWS = {
   favorites: { title: 'Favorites', symbol: 'star', filter: (c) => c.favorite },
   birthdays: { title: 'Birthdays', symbol: 'cake', filter: (c) => c.birthday, order: (c) => nextBirthday(c, today()).days, badge: (c) => nextBirthday(c, today()).days <= 30 },
   touch: { title: 'Keep in touch', symbol: 'clock', filter: (c) => c.keepInTouchDays, order: (c) => dueIn(c, today()), badge: (c) => dueIn(c, today()) < 0 },
+  trash: { title: 'Trash', symbol: 'trash' },
 };
 
 const phoneLink = (value) => h('a', { href: `tel:${value.replace(/[^\d+*#]/g, '')}` }, value);
@@ -69,9 +72,13 @@ function badge(view, contact) {
 }
 
 async function bulk(action, ids, value) {
-  await api('/contacts/bulk', { method: 'POST', body: { action, ids, value } });
+  const result = await api('/contacts/bulk', { method: 'POST', body: { action, ids, value } });
   await load();
+  return result;
 }
+
+/** Says how many changed and how many did not. */
+const report = ({ changed, unchanged }, done = 'changed') => toast(`${changed} ${done}, ${unchanged} not ${done}.`);
 
 function star(contact) {
   return h('button', {
@@ -89,9 +96,9 @@ function listRow(view, contact, params, selected) {
   const subtitle = [contact.relationship, [contact.jobTitle, contact.company].filter(Boolean).join(', '),
     nameIn('folders', contact.folderId), nameIn('categories', contact.categoryId)]
     .filter(Boolean).join(' · ');
-  return h('li', { 'data-id': contact.id },
+  return h('li', { 'data-id': contact.id, 'data-drag': contact.id, draggable: 'true', class: contact.archived ? 'archived' : false },
     h('input', { type: 'checkbox', name: 'ids', value: contact.id, checked: selected.has(contact.id), 'aria-label': `Select ${contact.name}` }),
-    h('a', { class: 'row-link', href: personUrl(params, contact.id), 'data-open': true, 'data-drag': contact.id },
+    h('a', { class: 'row-link', href: personUrl(params, contact.id), 'data-open': true },
       avatar(contact),
       h('span', { class: 'lines' },
         h('strong', {}, contact.nickname ? `${contact.name} (${contact.nickname})` : contact.name),
@@ -115,10 +122,10 @@ const COLUMNS = [
   { key: 'company', label: 'Company' },
   { key: 'phone', label: 'Phone' },
   { key: 'email', label: 'Email' },
+  { key: 'birthday', label: 'Birthday' },
   { key: 'categoryId', label: 'Category', list: 'categories', param: 'category' },
   { key: 'folderId', label: 'Folder', list: 'folders', param: 'folder' },
   { key: 'groups', label: 'Groups' },
-  { key: 'birthday', label: 'Birthday' },
 ];
 
 /** The view of one category or folder has no column for it, as every row would say the same. */
@@ -143,18 +150,35 @@ function first(list, value, label) {
   return value.trim() ? [{ label: head?.label ?? label, value }, ...rest] : rest;
 }
 
-function saveRow(row, field, control) {
-  const sent = control.value;
-  const isFavorite = control.type === 'checkbox';
+function saveRow(row, control) {
+  control.dataset.unsaved = '';
   queueSave(row, async () => {
+    // A value that was rejected is sent again with the next one, so the row stays red until it is right.
+    const sent = $$('[data-unsaved]', row).map((c) => [c, c.type === 'checkbox' ? c.checked : c.value]);
+    if (!sent.length) return;
     const contact = byId(row.dataset.id);
     if (!contact) throw new Error('That person is not there any more.');
-    const changes = isFavorite ? { favorite: control.checked }
-      : FIELDS[field].send?.(contact, sent) ?? { [field]: sent };
-    const { interactions, files, ...summary } = await api(`/contacts/${contact.id}`, { method: 'PATCH', body: changes });
+    const changes = Object.assign({ version: row.dataset.version }, ...sent.map(([c, value]) => {
+      const { field } = c.dataset;
+      return FIELDS[field]?.send?.(contact, value) ?? { [field]: value };
+    }));
+    let saved;
+    try {
+      saved = await api(`/contacts/${contact.id}`, { method: 'PATCH', body: changes });
+    } catch (error) {
+      // The row keeps what was typed. The next time the view is drawn it has the newer version.
+      if (error.status === 409) state.contacts = await api('/contacts');
+      throw error;
+    }
+    const { interactions, files, ...summary } = saved;
     state.contacts[state.contacts.findIndex((c) => c.id === summary.id)] = summary;
-    // Shows the value as stored, unless it was edited again in the meantime.
-    if (!isFavorite && control.value === sent) control.value = FIELDS[field].show(summary);
+    for (const each of [row, ...$$(`#content tr[data-id="${summary.id}"]`)]) each.dataset.version = summary.updatedAt;
+    for (const [c, value] of sent) {
+      // Shows the value as stored, unless it was edited again in the meantime.
+      if ((c.type === 'checkbox' ? c.checked : c.value) !== value) continue;
+      delete c.dataset.unsaved;
+      if (c.type !== 'checkbox') c.value = FIELDS[c.dataset.field].show(summary);
+    }
     document.dispatchEvent(new CustomEvent('counts'));
   });
 }
@@ -167,7 +191,7 @@ function gridRow(contact, params, selected) {
       'data-field': key, value: FIELDS[key].show(contact), 'aria-label': label, autocomplete: 'off',
       placeholder: key === 'birthday' ? 'MM-DD' : false,
     }));
-  return h('tr', { 'data-id': contact.id },
+  return h('tr', { 'data-id': contact.id, 'data-version': contact.updatedAt, class: contact.archived ? 'archived' : false },
     pickCell(contact.id, contact.name, selected),
     h('td', {}, favourite(contact.favorite, contact.name)),
     h('td', {}, h('a', {
@@ -189,7 +213,7 @@ function grid(people, params, selected, sort, onSort) {
     h('tbody', {
       onchange: (event) => {
         const control = event.target;
-        if (control.dataset?.field) saveRow(control.closest('tr'), control.dataset.field, control);
+        if (control.dataset?.field) saveRow(control.closest('tr'), control);
       },
     }, people.map((c) => gridRow(c, params, selected)))));
 }
@@ -247,13 +271,19 @@ function todayPage() {
 
 /* Navigation panel and actions */
 
+/** Each group with how many are in it. Letter case does not make another group. */
 const groupCounts = () => {
   const groups = new Map();
   for (const contact of state.contacts) {
-    for (const group of contact.groups) groups.set(group, (groups.get(group) ?? 0) + 1);
+    for (const group of contact.groups) {
+      const found = groups.get(group.toLowerCase()) ?? [group, 0];
+      groups.set(group.toLowerCase(), [found[0], found[1] + 1]);
+    }
   }
-  return groups;
+  return new Map(groups.values());
 };
+
+const sameGroup = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
 function sidebar(view, filtered, params, groups) {
   const names = [...groups.keys()].sort((a, b) => a.localeCompare(b));
@@ -273,7 +303,7 @@ function sidebar(view, filtered, params, groups) {
       symbol: v.symbol,
       label: v.title,
       current: !filtered && view === id,
-      count: id === 'today' ? undefined
+      count: id === 'today' ? undefined : id === 'trash' ? state.trash.length
         : state.contacts.filter((c) => !v.filter || (v.filter(c) && (v.badge?.(c) ?? true))).length,
     }))),
     section('categories', 'Categories', href('settings', { tab: 'categories' }), [
@@ -288,7 +318,7 @@ function sidebar(view, filtered, params, groups) {
       folders.length ? null : add('folders', 'Add a folder'),
     ]),
     section('groups', 'Groups', null, names.map((g) => navItem({
-      url: href('people', { group: g }), symbol: 'people', label: g, count: groups.get(g), current: params.get('group') === g, drop: `group:${g}`,
+      url: href('people', { group: g }), symbol: 'people', label: g, count: groups.get(g), current: sameGroup(params.get('group'), g), drop: `group:${g}`,
     }))),
     h('ul', { class: 'sidebar-end' },
       navButton('camera', 'Who’s in a photo?', openIdentify),
@@ -302,7 +332,7 @@ function sidebar(view, filtered, params, groups) {
 /** The group, folder or category that the view is limited to, if any. A folder includes those below it. */
 function limitOf(params) {
   const group = params.get('group');
-  if (group) return { title: group, filter: (c) => c.groups.includes(group) };
+  if (group) return { title: group, filter: (c) => c.groups.some((g) => sameGroup(g, group)) };
   const folder = params.get('folder');
   if (folder === NONE) return { title: 'No folder', filter: (c) => !c.folderId };
   if (folder) {
@@ -315,46 +345,84 @@ function limitOf(params) {
   return null;
 }
 
+const button = (label, run, attributes = {}) => h('button', { type: 'button', ...attributes, onclick: attempt(run) }, label);
+
+/** Runs one action on everyone ticked, once their rows are saved. */
+async function applyTo(selected, action, value, done) {
+  await readyForBulk();
+  report(await bulk(action, [...selected], value), done);
+}
+
 function bulkActions(selected) {
-  const groupName = h('input', { id: 'bulk-group', list: 'group-names', placeholder: 'Group name', 'aria-label': 'Group name' });
-  const button = (label, run, attributes = {}) => h('button', { type: 'button', ...attributes, onclick: attempt(run) }, label);
-  const apply = async (action) => {
-    await settled();
-    const ids = [...selected];
-    const value = groupName.value.trim();
-    if (action.endsWith('Group') && !value) throw new Error('Enter a group name.');
-    if (action === 'delete' && !confirm(`Delete ${ids.length} people, with their files? This cannot be undone.`)) return;
-    if (action === 'delete') selected.clear();
-    await bulk(action, ids, value);
-    toast('Done.');
+  // Blank keeps what a person has. The two are applied together.
+  const choice = (list, label, keep, none) => h('select', { 'aria-label': label },
+    h('option', { value: '' }, keep), h('option', { value: NONE }, none), filingOptions(list, null, '').slice(1));
+  const folder = choice('folders', 'Move to folder', 'Keep folder', 'No folder');
+  const category = choice('categories', 'Change category', 'Keep category', 'No category');
+  const file = async () => {
+    const value = Object.fromEntries([['folderId', folder.value], ['categoryId', category.value]]
+      .filter(([, chosen]) => chosen).map(([field, chosen]) => [field, chosen === NONE ? null : chosen]));
+    if (!Object.keys(value).length) throw new Error('Choose a folder or a category.');
+    await applyTo(selected, 'file', value);
   };
-  // Choosing moves the ticked people at once.
-  const move = (list, action, label, none) => h('select', {
-    'aria-label': label,
-    onchange: attempt(async (event) => {
-      const { value } = event.target;
-      if (!value) return;
-      await settled();
-      const ids = [...selected];
-      selected.clear();
-      await bulk(action, ids, value === NONE ? '' : value);
-      toast('Moved.');
-    }),
-  }, h('option', { value: '' }, `${label}…`), h('option', { value: NONE }, none), filingOptions(list, null, '').slice(1));
+  const groups = h('input', {
+    id: 'bulk-group', list: 'group-names', placeholder: 'Groups', 'aria-label': 'Groups', autocomplete: 'off',
+    onkeydown: (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      attempt(tag)('addGroup');
+    },
+  });
+  const tag = async (action) => {
+    const value = groups.value.trim();
+    if (!value) throw new Error('Enter a group name.');
+    await applyTo(selected, action, value);
+  };
   return [
-    move('folders', 'setFolder', 'Move to folder', 'No folder'),
-    move('categories', 'setCategory', 'Change category', 'No category'),
-    groupName,
-    button('Add to group', () => apply('addGroup')),
-    button('Remove from group', () => apply('removeGroup')),
-    button('Favorite', () => apply('favorite')),
-    button('Unfavorite', () => apply('unfavorite')),
+    folder,
+    category,
+    button('Apply', file, { class: 'primary' }),
+    h('span', { class: 'bulk-groups' }, groups,
+      button('Add group', () => tag('addGroup')),
+      button('Remove group', () => tag('removeGroup'))),
+    button('Favorite', () => applyTo(selected, 'favorite')),
+    button('Unfavorite', () => applyTo(selected, 'unfavorite')),
+    button('Duplicate', () => applyTo(selected, 'duplicate', undefined, 'copied')),
+    button('Compare', async () => {
+      if (selected.size !== 2) throw new Error('Tick two people to compare.');
+      await readyForBulk();
+      // In the order they are listed.
+      const listed = $$('#content input[name="ids"]').map((box) => box.value).filter((id) => selected.has(id));
+      await openCompare(...new Set([...listed, ...selected]));
+    }),
     button('Merge', () => mergeChosen(selected), { id: 'merge' }),
-    button('Delete', () => apply('delete'), { class: 'danger', 'data-end': true }),
+    button('Delete', async () => {
+      await readyForBulk();
+      const ids = [...selected];
+      if (!confirm(`Move ${ids.length} ${ids.length === 1 ? 'person' : 'people'} to Trash?`)) return;
+      selected.clear();
+      report(await bulk('delete', ids), 'moved to Trash');
+    }, { class: 'danger', 'data-end': true }),
   ];
 }
 
-function mergeChosen(selected) {
+const trashActions = (selected) => [
+  button('Restore', async () => {
+    const ids = [...selected];
+    selected.clear();
+    report(await bulk('restore', ids), 'restored');
+  }),
+  button('Delete permanently', async () => {
+    const ids = [...selected];
+    const who = `${ids.length} ${ids.length === 1 ? 'person' : 'people'}`;
+    if (!confirm(`Permanently delete ${who}, with their files? This cannot be undone.`)) return;
+    selected.clear();
+    report(await bulk('purge', ids), 'deleted');
+  }, { class: 'danger', 'data-end': true }),
+];
+
+async function mergeChosen(selected) {
+  await readyForBulk();
   const chosen = state.contacts.filter((c) => selected.has(c.id));
   if (chosen.length < 2 || chosen.length > 20) throw new Error('Tick 2 to 20 people to merge.');
   $('#merge-choices').replaceChildren(...chosen.map((c, i) => h('label', { class: 'check' },
@@ -365,18 +433,18 @@ function mergeChosen(selected) {
   dialog.onclose = attempt(async () => {
     if (dialog.returnValue !== 'merge') return;
     const keep = $('#merge-choices input:checked').value;
-    await api('/contacts/merge', { method: 'POST', body: { ids: [keep, ...chosen.map((c) => c.id).filter((id) => id !== keep)] } });
+    const merged = await api('/contacts/merge', { method: 'POST', body: { ids: [keep, ...chosen.map((c) => c.id).filter((id) => id !== keep)] } });
     selected.clear();
     await load();
-    toast('Merged.');
+    toast(`Merged into ${merged.name}. ${chosen.length - 1} moved to Trash.`);
   });
   dialog.showModal();
 }
 
 export async function dropPeople(kind, value, ids) {
   const id = value === NONE ? '' : value;
-  await bulk({ group: 'addGroup', folder: 'setFolder', category: 'setCategory' }[kind], ids, id);
-  toast(kind === 'group' ? `Added to ${value}.` : 'Moved.');
+  const action = { group: 'addGroup', folder: 'setFolder', category: 'setCategory' }[kind];
+  report(await bulk(action, ids, kind === 'group' ? [id] : id));
 }
 
 let opening = null;
@@ -384,7 +452,11 @@ let opening = null;
 /** Keeps the person dialog in step with the address. */
 export function showPerson(id) {
   if (!id) {
-    if (shownPerson() && !opening) closePerson();
+    if (shownPerson() && !opening) {
+      // The browser's Back button must not lose changes without asking.
+      if (mayClosePerson()) closePerson();
+      else setParam('id', shownPerson());
+    }
     return;
   }
   if (shownPerson() === id || opening === id) return;
@@ -395,6 +467,32 @@ export function showPerson(id) {
       toast(error.message, true);
     })
     .finally(() => { opening = null; });
+}
+
+function trashRow(contact, selected) {
+  return h('li', { 'data-id': contact.id },
+    h('input', { type: 'checkbox', name: 'ids', value: contact.id, checked: selected.has(contact.id), 'aria-label': `Select ${contact.name}` }),
+    h('span', { class: 'row-link' },
+      avatar(contact),
+      h('span', { class: 'lines' },
+        h('strong', {}, contact.name),
+        h('small', {}, [`Deleted ${formatIso(contact.trashedAt)}`, contact.emails[0]?.value, contact.phones[0]?.value]
+          .filter(Boolean).join(' · ')))));
+}
+
+function trashPage(query, selected, limit) {
+  const found = state.trash.filter((c) => matchesWords(searchText(c), query));
+  const shown = found.slice(0, limit);
+  return {
+    count: found.length,
+    search: 'Search trash',
+    add: null,
+    content: found.length
+      ? h('ul', { class: 'list' }, shown.map((c) => trashRow(c, selected)))
+      : h('p', { class: 'empty' }, state.trash.length ? 'Nobody matches.' : 'Trash is empty.'),
+    more: found.length > shown.length,
+    bulk: trashActions(selected),
+  };
 }
 
 export function peoplePage(params, { selected, limit, render }) {
@@ -414,9 +512,10 @@ export function peoplePage(params, { selected, limit, render }) {
   const add = { label: 'Add person', run: () => openPerson(null) };
   const base = {
     title: current.title, search: 'Search name, phone, email, notes', add, sidebar: sidebar(view, filtered, params, groups),
-    count: null, layout: null, sorts: null, bulk: null, ids: [], more: false,
+    count: null, layout: null, sorts: null, bulk: null, more: false,
   };
   if (view === 'today') return { ...base, content: todayPage() };
+  if (view === 'trash') return { ...base, ...trashPage(query, selected, limit) };
 
   // Birthdays and reminders come in their own order until a column is chosen.
   const sortKey = current.order ? `people-${view}` : 'people';
@@ -438,7 +537,7 @@ export function peoplePage(params, { selected, limit, render }) {
     content = h('p', { class: 'empty' }, state.contacts.length ? 'Nobody matches.' : 'No people yet. Add someone, or import your contacts.');
   } else if (layout === 'grid') {
     content = [
-      h('p', { class: 'aside' }, 'Changes are saved as you make them. Drag a picture onto a folder, category or group on the left; ticked people move together.'),
+      h('p', { class: 'aside' }, 'Changes are saved as you make them. Drag a picture onto a folder, category or group on the left; ticked people move together. Shift-click or Ctrl-click rows to select several.'),
       grid(shown, params, selected, sort, onSort),
     ];
   } else {
@@ -454,7 +553,6 @@ export function peoplePage(params, { selected, limit, render }) {
       ? { key: 'people', value: sort.key, options: [['name', 'Name'], ['recent', 'Recently updated'], ['company', 'Company'], ['contacted', 'Longest since contact']], descending: ['recent'] }
       : null,
     content,
-    ids: shown.map((c) => c.id),
     more: found.length > shown.length,
     bulk: bulkActions(selected),
   };

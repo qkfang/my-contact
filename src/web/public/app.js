@@ -1,5 +1,5 @@
 // The shell: the tabs at the top, the navigation panel, the header, and what is shared between tabs.
-import { saving, setLayout, setSort, settled } from './grid.js';
+import { failed, readyForBulk, saving, setLayout, setSort, settled } from './grid.js';
 import { dropPeople, peoplePage, showPerson } from './people.js';
 import { href, navigate, onRoute, route, setParam } from './router.js';
 import { settingsPage } from './settings.js';
@@ -11,6 +11,8 @@ const PAGE = 200;
 const selected = new Set();
 let limit = PAGE;
 let viewKey = '';
+// The row that a Shift-click selects from.
+let anchor = null;
 let page = null;
 let ready = false;
 
@@ -29,9 +31,10 @@ function render() {
   if (!sameView) {
     viewKey = key;
     selected.clear();
+    anchor = null;
     limit = PAGE;
   }
-  const known = new Set(state.contacts.map((item) => item.id));
+  const known = new Set((params.get('view') === 'trash' ? state.trash : state.contacts).map((item) => item.id));
   for (const id of selected) if (!known.has(id)) selected.delete(id);
 
   page = build();
@@ -66,7 +69,14 @@ function render() {
     $('#add').setAttribute('aria-label', page.add.label);
   }
 
+  // A row that was not saved stays as it is, with what was typed, and only moves to its new place.
+  const unsaved = sameView ? $$('#content tr.failed').filter((row) => known.has(row.dataset.id)) : [];
   $('#content').replaceChildren(...[page.content].flat());
+  for (const row of unsaved) {
+    const redrawn = $(`#content tr[data-id="${row.dataset.id}"]`);
+    if (redrawn) redrawn.replaceWith(row);
+    else $('#content tbody')?.append(row);
+  }
   if (!sameView) $('#content').scrollTop = 0;
   if (page.more) {
     $('#content').append(h('button', { type: 'button', id: 'more', onclick: () => { limit += PAGE; render(); } }, 'Show more'));
@@ -87,6 +97,9 @@ function render() {
   showPerson(name === 'people' ? params.get('id') : null);
 }
 
+// The order on screen, which stays as it is while cells are edited.
+const rowIds = () => $$('#content input[name="ids"]').map((box) => box.value);
+
 /** Ticks the rows that are chosen, and shows what can be done with them. */
 function showSelection() {
   const boxes = $$('#content input[name="ids"]');
@@ -95,12 +108,13 @@ function showSelection() {
   const output = $('#bulk output');
   if (output) output.textContent = `${selected.size} selected`;
 
-  const shown = page.ids.filter((id) => selected.has(id)).length;
+  const ids = rowIds();
+  const shown = ids.filter((id) => selected.has(id)).length;
   // Lists have no header row to hold the box that ticks them all.
   $('#select-shown').hidden = !$('#content .list');
   for (const all of $$('#select-all, #select-shown input')) {
-    all.checked = shown > 0 && shown === page.ids.length;
-    all.indeterminate = shown > 0 && shown < page.ids.length;
+    all.checked = shown > 0 && shown === ids.length;
+    all.indeterminate = shown > 0 && shown < ids.length;
   }
 }
 
@@ -114,16 +128,62 @@ onRoute(render);
 onChange(render);
 window.addEventListener('popstate', render);
 
+/* Shift-click selects every row from the last one clicked, and Ctrl-click one more or less. */
+
+// The tick box of the row that holds the element.
+const rowBox = (element) => element.closest?.('#content .grid tbody tr, #content .list li')?.querySelector('input[name="ids"]');
+const selects = (event) => event.shiftKey || event.ctrlKey || event.metaKey;
+// The cell being typed in keeps its own Shift-click.
+const isTypedIn = (element) => element === document.activeElement && element.matches('textarea, input:not([type=checkbox])');
+
+function selectRows(id, on, range) {
+  const ids = rowIds();
+  const to = ids.indexOf(id);
+  const from = range ? ids.indexOf(anchor) : -1;
+  const start = from < 0 ? to : from;
+  for (const each of ids.slice(Math.min(start, to), Math.max(start, to) + 1)) selected[on ? 'add' : 'delete'](each);
+  anchor = id;
+  showSelection();
+}
+
+// A click that selects must not also mark text or open the choices of a cell.
+document.addEventListener('mousedown', (event) => {
+  if (selects(event) && rowBox(event.target) && !isTypedIn(event.target)) event.preventDefault();
+});
+
+// Runs before the other click handlers, so that selecting does not also open a person.
+document.addEventListener('click', (event) => {
+  const box = rowBox(event.target);
+  if (!box) return;
+  if (event.target === box) {
+    selectRows(box.value, box.checked, event.shiftKey);
+  } else if (selects(event) && !isTypedIn(event.target)) {
+    event.preventDefault();
+    event.stopPropagation();
+    selectRows(box.value, event.shiftKey || !selected.has(box.value), event.shiftKey);
+  } else {
+    anchor = box.value;
+  }
+}, true);
+
 document.addEventListener('change', (event) => {
   const { target } = event;
   if (target.id === 'select-all' || target.closest('#select-shown')) {
-    for (const id of page.ids) selected[target.checked ? 'add' : 'delete'](id);
+    for (const id of rowIds()) selected[target.checked ? 'add' : 'delete'](id);
     showSelection();
   } else if (target.name === 'ids') {
     selected[target.checked ? 'add' : 'delete'](target.value);
     showSelection();
   }
 });
+
+/** Asks before doing what would lose a change that was not saved. */
+function mayDiscard() {
+  if (!failed()) return true;
+  if (!confirm('A change was not saved. Discard it?')) return false;
+  for (const row of $$('#content tr.failed')) row.classList.remove('failed');
+  return true;
+}
 
 // Links within the app change the view without loading the page again.
 document.addEventListener('click', attempt(async (event) => {
@@ -133,8 +193,9 @@ document.addEventListener('click', attempt(async (event) => {
   event.preventDefault();
   const open = link.hasAttribute('data-open');
   const url = link.getAttribute('href');
-  // The popup needs what edits in the grid are still saving.
-  if (open) await settled();
+  // What is shown next needs what edits in the grid are still saving.
+  await settled();
+  if (!mayDiscard()) return;
   if (!open && $('#sidebar').matches(':popover-open')) $('#sidebar').hidePopover();
   navigate(url, { replace: open });
 }));
@@ -142,15 +203,23 @@ document.addEventListener('click', attempt(async (event) => {
 /* Search, sort and layout */
 
 let searchTimer;
-function search() {
+async function search() {
   clearTimeout(searchTimer);
+  // Edits that are still saving belong in the results.
+  await settled();
   const { page: name, params } = route();
   const query = $('#search').value;
+  // A cell being edited is not taken away.
+  const editing = document.activeElement?.matches('#content tbody :is(input, select)');
+  if (!editing && query !== (params.get('q') ?? '') && !mayDiscard()) {
+    $('#search').value = params.get('q') ?? '';
+    return;
+  }
   setParam('q', query);
   // Today has nothing to filter, so searching moves to everyone.
   if (name === 'people' && query && !['view', 'group', 'folder', 'category'].some((p) => params.get(p))) setParam('view', 'all');
   limit = PAGE;
-  render();
+  if (!editing) render();
 }
 $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -169,6 +238,7 @@ $('#sort').addEventListener('change', (event) => {
 for (const button of $$('#layouts button')) {
   button.addEventListener('click', attempt(async () => {
     await settled();
+    if (button.dataset.layout !== page.layout.value && !mayDiscard()) return;
     setLayout(page.layout.key, button.dataset.layout);
     render();
   }));
@@ -216,8 +286,7 @@ document.addEventListener('drop', attempt(async (event) => {
   const [kind, ...rest] = target.dataset.drop.split(':');
   const value = rest.join(':');
   const ids = JSON.parse(event.dataTransfer.getData(DRAG));
-  await settled();
-  if ($('#content tr.failed')) throw new Error('Fix the row that was not saved first.');
+  await readyForBulk();
   await dropPeople(kind, value, ids);
 }));
 
@@ -266,11 +335,11 @@ matchMedia('(max-width: 760px)').addEventListener('change', (event) => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-  if (saving()) event.preventDefault();
+  if (saving() || failed()) event.preventDefault();
 });
 
-// The person dialog has its own, which asks before discarding changes.
-for (const button of $$('dialog:not(#person) [data-close]')) {
+// The person and compare dialogs have their own, which ask before discarding changes.
+for (const button of $$('dialog:not(#person, #compare) [data-close]')) {
   button.addEventListener('click', () => button.closest('dialog').close());
 }
 
