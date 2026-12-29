@@ -5,7 +5,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 ## What it does
 
 - **Today:** birthdays coming up, people you meant to get in touch with, and recent activity.
-- **People:** contact details, who they are, how you met, groups, notes and reminders. Search, sort, select several to group, favorite, merge or delete. Show them as a list, or as a grid that saves as you type.
+- **People:** contact details, who they are, how you met, groups, notes and reminders. Search, sort, select several to group, favorite, merge or delete. Show them as a list, or as a grid that saves as you type. The grid of one folder has no Folder column, and the grid of one category has no Category column.
 - **Categories and folders:** set up your own in **Settings**, then move people between them by dragging, in the grid or several at once. Exports do not include them.
 - **Relationships:** link people as spouse, parent, friend, colleague and more. Each link reads correctly from both sides. A map shows the people around someone, lists connections through others ("their spouse → sibling"), and suggests links for people with the same address, family name or company.
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.

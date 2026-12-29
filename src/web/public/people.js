@@ -115,11 +115,14 @@ const COLUMNS = [
   { key: 'company', label: 'Company' },
   { key: 'phone', label: 'Phone' },
   { key: 'email', label: 'Email' },
-  { key: 'categoryId', label: 'Category', list: 'categories' },
-  { key: 'folderId', label: 'Folder', list: 'folders' },
+  { key: 'categoryId', label: 'Category', list: 'categories', param: 'category' },
+  { key: 'folderId', label: 'Folder', list: 'folders', param: 'folder' },
   { key: 'groups', label: 'Groups' },
   { key: 'birthday', label: 'Birthday' },
 ];
+
+/** The view of one category or folder has no column for it, as every row would say the same. */
+const columnsFor = (params) => COLUMNS.filter((c) => !(c.param && params.get(c.param)));
 
 /** What the grid shows for a column, and what it sends to save a new value. */
 const FIELDS = {
@@ -171,7 +174,7 @@ function gridRow(contact, params, selected) {
       class: 'open-person', href: personUrl(params, contact.id), 'data-open': true, 'data-drag': contact.id,
       title: 'Open, or drag onto a folder, category or group', 'aria-label': `Open ${contact.name}`,
     }, avatar(contact))),
-    COLUMNS.map((c) => h('td', { class: `col-${c.key}` }, input(c))),
+    columnsFor(params).map((c) => h('td', { class: `col-${c.key}` }, input(c))),
     h('td', { class: 'edit-cell' }, editLink(contact, params)));
 }
 
@@ -181,7 +184,7 @@ function grid(people, params, selected, sort, onSort) {
       pickHeader(),
       sortHeader({ key: 'favorite', label: 'Favorite', symbol: 'star', narrow: true }, sort, onSort),
       h('th', { class: 'narrow' }, h('span', { class: 'hidden-label' }, 'Open')),
-      COLUMNS.map((c) => sortHeader(c, sort, onSort)),
+      columnsFor(params).map((c) => sortHeader(c, sort, onSort)),
       h('th', { class: 'narrow edit-cell' }, h('span', { class: 'hidden-label' }, 'Edit')))),
     h('tbody', {
       onchange: (event) => {
