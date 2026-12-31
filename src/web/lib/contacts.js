@@ -1,5 +1,7 @@
 import { ADDRESS_PARTS, formatAddress } from '../public/addresses.js';
+import { emailKey, nameKey, phoneKey } from '../public/matching.js';
 import { NAME_PARTS, joinName, splitName, withNameParts } from '../public/names.js';
+import { formatPhone, phoneParts } from '../public/phones.js';
 
 export class ValidationError extends Error {
   status = 400;
@@ -31,15 +33,6 @@ function uniqueBy(items, key) {
   });
 }
 
-export const emailKey = (value) => value.trim().toLowerCase();
-
-// The last 9 digits, so that +61 412 345 678 and 0412 345 678 match.
-export function phoneKey(value) {
-  const digits = value.replace(/\D/g, '');
-  return digits.length < 6 ? '' : digits.slice(-9);
-}
-
-const nameKey = (value) => value.toLowerCase().replace(/\s+/g, ' ').trim();
 const itemKeys = {
   emails: (item) => emailKey(item.value),
   phones: (item) => phoneKey(item.value) || item.value,
@@ -60,18 +53,23 @@ export function labelled(list, field) {
   if (!Array.isArray(list)) return [];
   const seen = new Map();
   for (const item of list) {
-    const parts = field === 'addresses' ? addressParts(item) : {};
+    const parts = (field === 'addresses' && addressParts(item)) || (field === 'phones' && phoneParts(item)) || {};
+    const written = text(typeof item === 'string' ? item : item?.value, LABELLED_FIELDS[field]);
+    // A number that was split is written the same way every time.
+    const made = field === 'phones' ? formatPhone(parts) : !written && formatAddress(parts);
     const entry = {
       label: text(item?.label, 40),
-      value: text(typeof item === 'string' ? item : item?.value, LABELLED_FIELDS[field])
-        || formatAddress(parts).slice(0, LABELLED_FIELDS[field]),
+      value: (made || written).slice(0, LABELLED_FIELDS[field]),
       ...parts,
       ...(item?.preferred === true && { preferred: true }),
     };
     const key = itemKeys[field](entry);
     if (!key) continue;
     // A repeated value adds only what the first one lacks, such as being the preferred one.
-    seen.set(key, { ...entry, ...seen.get(key) });
+    // The parts of a repeated number are left out, as the one kept may be written differently.
+    const { countryCode, areaCode, number, ...more } = entry;
+    const kept = seen.get(key);
+    seen.set(key, kept ? { ...more, ...kept } : entry);
   }
   // The preferred ones come first, so whatever takes the first one uses them.
   return [...seen.values()].sort((a, b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred)))
@@ -169,6 +167,27 @@ export function mergeFields(target, source) {
   merged.favorite = Boolean(target.favorite || source.favorite);
   for (const field of ['categoryId', 'folderId']) merged[field] = target[field] || source[field] || null;
   merged.keepInTouchDays = target.keepInTouchDays || source.keepInTouchDays || null;
+  return merged;
+}
+
+const wordsOf = (name) => new Set(nameKey(name).split(' '));
+
+/** The fields that merging the others into the first would give, for review before it is done. */
+export function suggestMerge([keeper, ...others]) {
+  const kept = withNameParts(keeper);
+  const merged = others.reduce(mergeFields, kept);
+  // A name with every word of the kept one and more is the fuller one, such as "Sam Lee" for "Sam".
+  const fuller = others.reduce((best, other) => {
+    const words = wordsOf(other.name);
+    const current = wordsOf(best.name);
+    return words.size > current.size && [...current].every((word) => words.has(word)) ? other : best;
+  }, kept);
+  if (fuller !== kept) {
+    const { name, firstName, middleName, lastName } = withNameParts(fuller);
+    Object.assign(merged, { name, firstName, middleName, lastName });
+  } else if (merged.middleName !== kept.middleName) {
+    merged.name = joinName(merged);
+  }
   return merged;
 }
 

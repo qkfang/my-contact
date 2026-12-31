@@ -17,6 +17,7 @@
   <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></symbol>
   <symbol id="grid" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2"/><path d="M3.500 9.500h17M3.500 14.500h17M10 9.500v10"/></symbol>
+  <symbol id="merge" viewBox="0 0 24 24"><path d="M6 4v2.500c0 4 6 4.500 6 8.500v5M18 4v2.500c0 4-6 4.500-6 8.500M9 17l3 3 3-3"/></symbol>
   <symbol id="edit" viewBox="0 0 24 24"><path d="M5 19l.8-3.800L16 5l3 3L8.800 18.200z"/></symbol>
   <symbol id="name-only" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 17h.01"/></symbol>
   <symbol id="review" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 17.500V7h7l-1.800 3 1.800 3H9"/></symbol>

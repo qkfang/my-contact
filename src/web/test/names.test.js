@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toCsv, toVcard } from '../lib/export.js';
+import { normalize } from '../lib/contacts.js';
 import { parseContacts } from '../lib/import/index.js';
 import { joinName, nameOnly, splitName } from '../public/names.js';
+import { splitPhone } from '../public/phones.js';
 import { start } from './helpers.js';
 
 const partsOf = ({ firstName, middleName, lastName }) => [firstName, middleName, lastName];
@@ -76,6 +78,27 @@ test('the full name and its parts stay in step', async (t) => {
   assert.deepEqual(shown((await app.call(path)).body), ['Dr. Ada King', 'Ada', '', 'King']);
   assert.deepEqual(shown(await save(path, 'PUT', { name: 'Dr. Ada King', firstName: 'Ada', middleName: '', lastName: 'King' })),
     ['Dr. Ada King', 'Ada', '', 'King']);
+});
+
+test('a phone number is split into country code, area code and number', () => {
+  for (const [value, expected] of [
+    ['+862162593458', ['86', '21', '62593458']],
+    ['+86 138 1234 5678', ['86', undefined, '138 1234 5678']],
+    ['0061 (02) 9999 0000', ['61', '2', '9999 0000']],
+    ['+61412345678', ['61', undefined, '412345678']],
+  ]) {
+    const { countryCode, areaCode, number } = splitPhone(value);
+    assert.deepEqual([countryCode, areaCode, number], expected, value);
+  }
+  for (const value of ['62593458', '0400 000 001', '+44 20 7946 0000', '+61 412 345 678 ext 2']) {
+    assert.equal(splitPhone(value), null, value);
+  }
+  const saved = (phone) => normalize({ name: 'A', phones: [phone] }).phones[0];
+  // Parts that were typed are kept, and dropped once the number is typed over.
+  const typed = saved({ value: '+44 20 7946 0000', countryCode: '+44', areaCode: '20', number: '7946 0000' });
+  assert.deepEqual([typed.countryCode, typed.areaCode, typed.number], ['44', '20', '7946 0000']);
+  assert.deepEqual(saved({ ...typed, value: '0400 000 001' }), { label: '', value: '0400 000 001' });
+  assert.equal(saved({ value: '+86 2162593458', countryCode: '+86', number: '2162593458' }).value, '+86 21 62593458');
 });
 
 test('name parts survive import and export', async () => {

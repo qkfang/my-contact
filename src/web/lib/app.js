@@ -88,7 +88,7 @@ export function createApp({
   const pages = path.join(import.meta.dirname, '..', 'public');
   app.use(express.static(pages));
   // Each tab has its own address. The script shows what it names.
-  app.get(['/people', '/settings'], (request, response) => {
+  app.get(['/people', '/duplicates', '/settings'], (request, response) => {
     response.sendFile('index.html', { root: pages });
   });
 
@@ -127,7 +127,11 @@ export function createApp({
     response.json(await service.bulk(request.user.id, String(action), ids, value));
   });
   api.post('/contacts/merge', async (request, response) => {
-    person(response, await service.merge(request.user.id, request.body?.ids));
+    const { ids, fields, versions } = request.body ?? {};
+    person(response, await service.merge(request.user.id, ids, { fields, versions }));
+  });
+  api.post('/contacts/merge/preview', async (request, response) => {
+    response.json(summary(await service.previewMerge(request.user.id, request.body?.ids)));
   });
   api.get('/contacts/:id', async (request, response) => {
     person(response, await service.get(request.user.id, request.params.id));

@@ -199,7 +199,10 @@ function gridRow(contact, params, selected) {
     : h('input', {
       'data-field': key, value: FIELDS[key].show(contact), 'aria-label': label, autocomplete: 'off',
     }));
-  return h('tr', { 'data-id': contact.id, 'data-version': contact.updatedAt, class: contact.archived ? 'archived' : false },
+  return h('tr', {
+    'data-id': contact.id, 'data-version': contact.updatedAt, 'data-drag': contact.id, draggable: 'true',
+    class: contact.archived ? 'archived' : false,
+  },
     pickCell(contact.id, contact.name, selected),
     h('td', {}, favourite(contact.favorite, contact.name)),
     h('td', { class: 'edit-cell' }, editLink(contact, params)),
@@ -553,7 +556,7 @@ export function peoplePage(params, { selected, limit, render }) {
     content = h('p', { class: 'empty' }, state.contacts.length ? 'Nobody matches.' : 'No people yet. Add someone, or import your contacts.');
   } else if (layout === 'grid') {
     content = [
-      h('p', { class: 'aside' }, 'Changes are saved as you make them. Drag a picture onto a folder, category or group on the left; ticked people move together. Shift-click or Ctrl-click rows to select several.'),
+      h('p', { class: 'aside' }, 'Changes are saved as you make them. Drag a row onto a folder, category or group on the left; ticked people move together. Shift-click or Ctrl-click rows to select several.'),
       grid(shown, params, selected, sort, onSort),
     ];
   } else {

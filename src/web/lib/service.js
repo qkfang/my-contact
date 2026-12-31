@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { buffer as readAll } from 'node:stream/consumers';
 import {
-  ADDED_FIELDS, MAX_INTERACTIONS, ValidationError, isValidDate, labelled, mergeFields, normalize, textList,
+  ADDED_FIELDS, MAX_INTERACTIONS, ValidationError, isValidDate, labelled, mergeFields, normalize, suggestMerge,
+  textList,
 } from './contacts.js';
 import { ImageError } from './faces/engine.js';
 import { matchFaces } from './faces/match.js';
@@ -278,12 +279,23 @@ export function createService({ contacts, files, faces, organiser, log = console
       return { changed: done.length, unchanged: chosen.length - done.length };
     },
 
+    /** What merging would give, for review. Nothing is changed. */
+    async previewMerge(ownerId, ids) {
+      const chosen = [];
+      for (const id of idList(ids, 2, 20)) chosen.push(await get(ownerId, id));
+      return suggestMerge(chosen);
+    },
+
     // The first person keeps their details and gains what the others have. The others go to Trash.
-    async merge(ownerId, ids) {
+    // Fields that are given replace the combined ones. Versions say which records they were made from.
+    async merge(ownerId, ids, { fields, versions } = {}) {
       const [keepId, ...otherIds] = idList(ids, 2, 20);
       const keeper = await get(ownerId, keepId);
       const others = [];
       for (const id of otherIds) others.push(await get(ownerId, id));
+      for (const record of [keeper, ...others]) checkVersion(versions?.[record.id], record);
+      // Refused before any file is copied.
+      if (fields) await organiser.check(ownerId, normalize({ ...keeper, ...fields }, keeper), keeper);
       const merging = new Set([keepId, ...otherIds]);
       const written = [];
       let merged;
@@ -296,7 +308,7 @@ export function createService({ contacts, files, faces, organiser, log = console
           if (photo) needsPhoto = false;
           sources.push({ ...other, photo, files: await copyBlobs(ownerId, keepId, other.files, written) });
         }
-        merged = await change(ownerId, keepId, (current) => sources.reduce((target, other) => {
+        const combine = (target, other) => {
           const relations = [...(target.relations ?? []), ...(other.relations ?? [])]
             .filter((e, i, all) => !merging.has(e.id) && all.findIndex((o) => o.id === e.id) === i);
           // A face stays tied to its photo only when that photo is the one kept.
@@ -310,7 +322,12 @@ export function createService({ contacts, files, faces, organiser, log = console
             faces: keepFaces([...(target.faces ?? []), ...otherFaces]),
             photo: target.photo ?? other.photo,
           };
-        }, current));
+        };
+        merged = await change(ownerId, keepId, (current) => {
+          checkVersion(versions?.[keepId], current);
+          const combined = sources.reduce(combine, current);
+          return fields ? { ...combined, ...normalize({ ...combined, ...fields }, current) } : combined;
+        });
       } catch (error) {
         await removeBlobs(written);
         throw error;

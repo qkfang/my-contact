@@ -240,6 +240,9 @@ legend { padding: 0 0 .2rem; font-weight: 500; }
 .row .label { width: 7rem !important; flex: none; }
 .row .value { flex: 1; width: 8rem !important; }
 .row details { flex-basis: 100%; font-size: .85rem; }
+.phone-parts { display: flex; flex: 1; gap: .4rem; min-width: 14rem; }
+.phone-parts input { width: 5rem !important; flex: none; }
+.phone-parts input[data-part=number] { flex: 1; width: 6rem !important; }
 .row summary { color: var(--muted); cursor: pointer; }
 .address-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .4rem; margin-top: .4rem; }
 dialog footer { position: sticky; bottom: -1.2rem; display: flex; gap: .5rem; margin: 1rem -1.2rem -1.2rem; padding: .8rem 1.2rem; border-top: 1px solid var(--line); background: var(--bg); }
@@ -278,6 +281,41 @@ tr.duplicate { color: var(--muted); }
 #compare input.merged, #compare select.merged, #compare textarea.merged, #compare .merged input { border-color: var(--accent); }
 .compare-actions { display: flex; gap: .5rem; }
 .compare-end { position: sticky; bottom: -1.2rem; padding-block: .6rem; border-radius: 0; background: var(--bg); }
+
+/* Duplicates */
+.topnav .count { color: inherit; opacity: .7; }
+.card.duplicate-group header { justify-content: flex-start; align-items: center; gap: .6rem; }
+.duplicate-group header h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duplicate-group .chips { justify-content: flex-start; }
+.duplicate-group header button { margin-left: auto; }
+.duplicate-group li { display: flex; align-items: center; gap: .7rem; padding: .35rem .2rem; }
+.duplicate-group li .lines { flex: 1; }
+.duplicate-group li .lines > * { white-space: nowrap; }
+
+#resolve { width: min(90rem, calc(100vw - 1rem)); height: calc(100dvh - 2rem); }
+#resolve[open], #resolve-body { display: flex; flex-direction: column; }
+#resolve-body { flex: 1; min-height: 0; }
+#resolve footer { position: static; align-items: center; margin-bottom: -1.2rem; }
+.resolve-scroll { flex: 1; min-height: 0; overflow: auto; isolation: isolate; }
+.resolve-row { display: grid; grid-template-columns: 8rem minmax(20rem, 1.4fr) repeat(var(--records), minmax(14rem, 1fr)); min-width: calc(28rem + var(--records) * 14rem); border-bottom: 1px solid var(--line); }
+.resolve-row > * { min-width: 0; padding: .35rem .5rem; overflow-wrap: anywhere; }
+.resolve-row > .name { position: sticky; left: 0; z-index: 1; padding-top: .8rem; background: var(--bg); font-weight: 500; }
+.resolve-row.differs > :not(.result) { background: var(--selected); }
+.resolve-row > .result { border-inline: 2px solid var(--accent); }
+.resolve-row .cell:not(.result) { display: flex; align-items: flex-start; gap: .4rem; }
+.resolve-row .cell ul { font-size: .9rem; }
+.resolve-row .value-of { min-width: 0; padding-top: .45rem; white-space: pre-wrap; }
+.resolve-row > .cell > small, .resolve-row > .cell > ul { padding-top: .45rem; }
+.resolve-row .use { flex: none; padding: .2rem .5rem; margin-top: .4rem; }
+.resolve-row .result input[type=checkbox] { margin-top: .6rem; }
+.resolve-row .row .label { width: 6.2rem !important; }
+.resolve-row .excluded { opacity: .45; }
+.resolve-head { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.resolve-head > * { background: var(--raised); }
+.resolve-head > .name { background: var(--raised); }
+.resolve-head .record { display: flex; align-items: flex-start; gap: .6rem; }
+.resolve-head .check { margin: .1rem 0; font-size: .85rem; }
+.resolve-head > .result { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
 
 /* Relationships */
 .related { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem; margin-top: .8rem; }
@@ -363,6 +401,7 @@ pre { margin: .3rem 0 0; padding: .6rem; overflow: auto; border-radius: var(--ra
   .compare-row > .name { grid-column: 1 / -1; }
   .compare-row .moves { flex-direction: column; align-items: center; }
   .compare-row .row { flex-wrap: wrap; }
+  .resolve-row { grid-template-columns: 6.5rem minmax(13rem, 1.4fr) repeat(var(--records), minmax(10rem, 1fr)); min-width: calc(19.5rem + var(--records) * 10rem); }
   .search { flex: 1 0 100%; order: 1; }
   .list li { gap: .5rem; padding-inline: 0; }
   .list .reach, .list .chips .chip { display: none; }

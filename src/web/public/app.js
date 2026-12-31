@@ -1,5 +1,7 @@
 // The shell: the tabs at the top, the navigation panel, the header, and what is shared between tabs.
+import { duplicatesPage } from './duplicates.js';
 import { failed, readyForBulk, saving, setLayout, setSort, settled } from './grid.js';
+import { findDuplicates } from './matching.js';
 import { dropPeople, peoplePage, showPerson } from './people.js';
 import { href, navigate, onRoute, route, setParam } from './router.js';
 import { settingsPage } from './settings.js';
@@ -19,7 +21,13 @@ let ready = false;
 function build() {
   const { page: name, params } = route();
   if (name === 'settings') return settingsPage(params);
+  if (name === 'duplicates') return duplicatesPage(params, { limit });
   return peoplePage(params, { selected, limit, render });
+}
+
+/** The number of groups to resolve, on the tab. */
+function showDuplicateCount() {
+  $('#duplicate-count').textContent = findDuplicates(state.contacts).length || '';
 }
 
 function render() {
@@ -46,6 +54,7 @@ function render() {
     if (link.dataset.tabName === name) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  showDuplicateCount();
   document.title = `${page.title} · My Contact`;
   $('#sidebar-views').replaceChildren(...page.sidebar);
   $('#title').textContent = page.title;
@@ -122,6 +131,7 @@ function showSelection() {
 document.addEventListener('counts', () => {
   page = build();
   $('#sidebar-views').replaceChildren(...page.sidebar);
+  showDuplicateCount();
 });
 
 onRoute(render);
@@ -249,9 +259,17 @@ $('#add').addEventListener('click', attempt(() => page.add.run()));
 
 const DRAG = 'application/x-contact-items';
 
+// A grid row is dragged from anywhere on it, except the cell being typed in, where dragging selects text.
+document.addEventListener('mousedown', (event) => {
+  const row = event.target.closest?.('#content .grid tbody tr');
+  if (row) row.draggable = !isTypedIn(event.target);
+});
+
 document.addEventListener('dragstart', (event) => {
-  const id = event.target.closest?.('[data-drag]')?.dataset.drag;
-  if (!id) return;
+  const source = event.target.closest?.('[data-drag]');
+  // Text dragged out of the cell being typed in is not the row.
+  if (!source?.draggable) return;
+  const id = source.dataset.drag;
   const ids = selected.has(id) ? [...selected] : [id];
   // Without the link's address, so that dropping on a text field does not type it there.
   event.dataTransfer.clearData();
@@ -338,7 +356,7 @@ window.addEventListener('beforeunload', (event) => {
   if (saving() || failed()) event.preventDefault();
 });
 
-// The person and compare dialogs have their own, which ask before discarding changes.
+// The person and compare dialogs have their own, which ask before discarding changes. So does #resolve.
 for (const button of $$('dialog:not(#person, #compare) [data-close]')) {
   button.addEventListener('click', () => button.closest('dialog').close());
 }

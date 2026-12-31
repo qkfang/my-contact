@@ -9,7 +9,7 @@ const dialog = $('#compare');
 let sides = [];
 
 // "adds" means that an arrow adds to what is there, so nothing is lost.
-const FIELDS = [
+export const FIELDS = [
   { key: 'name', label: 'Name' },
   { key: 'namePrefix', label: 'Prefix' },
   { key: 'firstName', label: 'First name' },
@@ -38,7 +38,7 @@ const FIELDS = [
 ];
 
 /** Shown to help choose, and not copied. */
-const SHOWN = [
+export const SHOWN = [
   { key: 'files', label: 'Files', list: (p) => p.files.map((f) => `${f.name} (${size(f.size)})`) },
   { key: 'activity', label: 'Activity', list: (p) => p.interactions.map((i) => [formatIso(i.date), i.type, i.note].filter(Boolean).join(' · ')) },
   {
@@ -55,7 +55,7 @@ const SHOWN = [
 const splitGroups = (value) => value.split(/[,;，]/).map((g) => g.trim()).filter(Boolean);
 const rows = (field, items) => (items.length ? items : [undefined]).map((item) => itemRow(field, item));
 
-function control(field, person, label) {
+export function control(field, person, label) {
   const { key, kind } = field;
   const value = person[key];
   if (kind === 'check') return h('input', { type: 'checkbox', checked: Boolean(value), 'aria-label': label });
@@ -70,7 +70,7 @@ function control(field, person, label) {
   return h('input', { type: kind === 'number' ? 'number' : 'text', value: shown, 'aria-label': label, autocomplete: 'off' });
 }
 
-function read({ key, kind, none }, element) {
+export function read({ key, kind, none }, element) {
   if (kind === 'check') return element.checked;
   if (none) return element.value || null;
   if (kind === 'items') return readRows(element);
@@ -80,7 +80,7 @@ function read({ key, kind, none }, element) {
   return element.value;
 }
 
-function comparable({ key, kind }, person) {
+export function comparable({ key, kind }, person) {
   const value = person[key];
   if (kind === 'check') return String(Boolean(value));
   // The order of the properties does not matter, nor does the order of the items.

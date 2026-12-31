@@ -3,6 +3,7 @@ import { ADDRESS_PARTS, formatAddress } from './addresses.js';
 import { renderLinks } from './connections.js';
 import { NAME_PARTS, joinName, splitName } from './names.js';
 import { NONE } from './organise.js';
+import { PHONE_PARTS, formatPhone, phoneParts } from './phones.js';
 import { route, setParam } from './router.js';
 import {
   $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, filingOptions, formatIso, h, icon, isoToday, load,
@@ -38,6 +39,22 @@ function partFields(element, line, item) {
   return h('details', {}, h('summary', {}, 'Address parts'), h('div', { class: 'address-parts' }, inputs));
 }
 
+/** The boxes of a phone number. They make up the number that is saved. */
+function phoneFields(line, item) {
+  const parts = phoneParts(item);
+  if (!parts.number) parts.number = item.value;
+  else if (parts.countryCode) parts.countryCode = `+${parts.countryCode}`;
+  const inputs = Object.entries(PHONE_PARTS).map(([part, label]) => h('input', {
+    'data-part': part, type: 'tel', value: parts[part] ?? '', placeholder: label, 'aria-label': label,
+    maxlength: part === 'number' ? 60 : 6,
+  }));
+  const holder = h('div', { class: 'phone-parts' }, inputs);
+  holder.addEventListener('input', () => {
+    line.value = formatPhone(Object.fromEntries(inputs.map((input) => [input.dataset.part, input.value])));
+  });
+  return holder;
+}
+
 /** One phone number, email address, address or account, with its label. */
 export function itemRow(field, item = { label: ROWS[field].label, value: '' }) {
   const { type, placeholder, labelPlaceholder = 'Label', list = 'labels' } = ROWS[field];
@@ -66,6 +83,10 @@ export function itemRow(field, item = { label: ROWS[field].label, value: '' }) {
       },
     }, '✕'));
   if (field === 'addresses') element.append(partFields(element, line, item));
+  if (field === 'phones') {
+    line.type = 'hidden';
+    line.after(phoneFields(line, item));
+  }
   return element;
 }
 

@@ -49,7 +49,9 @@ test('reads vCards from phones', async () => {
   ].join('\r\n'));
   assert.equal(apple.name, '王小明');
   assert.equal(apple.birthday, '--03-09');
-  assert.deepEqual(apple.phones, [{ label: 'mother', value: '+61 400 000 003', preferred: true }]);
+  assert.deepEqual(apple.phones, [
+    { label: 'mother', value: '+61 400 000 003', countryCode: '61', number: '400 000 003', preferred: true },
+  ]);
   assert.equal(apple.notes, 'Line one\nLine two, with a comma and a very long tail');
   assert.equal(android.name, '李雷');
   assert.deepEqual(android.phones, [{ label: 'mobile', value: '0400000004' }]);

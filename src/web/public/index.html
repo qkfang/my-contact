@@ -15,6 +15,7 @@
       <a class="brand" href="/people" data-nav><svg aria-hidden="true"><use href="/icons.svg#logo"></use></svg><span>My Contact</span></a>
       <nav aria-label="Modules">
         <a href="/people" data-nav data-tab-name="people"><svg aria-hidden="true"><use href="/icons.svg#people"></use></svg>People</a>
+                <a href="/duplicates" data-nav data-tab-name="duplicates"><svg aria-hidden="true"><use href="/icons.svg#merge"></use></svg>Duplicates <span class="count" id="duplicate-count"></span></a>
       </nav>
       <nav class="topnav-end" aria-label="Account">
         <a href="/settings" data-nav data-tab-name="settings" title="Categories and folders"><svg aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></a>
@@ -267,6 +268,8 @@
   </dialog>
 
   <dialog id="compare" aria-labelledby="compare-title"><div id="compare-body"></div></dialog>
+
+  <dialog id="resolve" aria-labelledby="resolve-title"><div id="resolve-body"></div></dialog>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>
 </body>
