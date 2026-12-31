@@ -71,3 +71,15 @@ export function joinName({ firstName = '', middleName = '', lastName = '' }) {
 export const withNameParts = (record) => (NAME_PARTS.some((key) => record[key])
   ? { ...record, ...parts(record.firstName, record.middleName, record.lastName) }
   : { ...record, ...splitName(record.name, record.company) });
+
+const DETAILS = [
+  'nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'birthday', 'notes', 'emails', 'phones', 'addresses',
+  'imAddresses', 'relatedNames', 'groups', 'links', 'relations', 'keepInTouchDays', 'lastContactedAt', 'photoVersion',
+  'fileCount', 'faceCount',
+];
+
+/** Nothing is recorded but the name. Folder, category, favorite and archived only file a person. */
+export const nameOnly = (contact) => DETAILS.every((key) => {
+  const value = contact[key];
+  return Array.isArray(value) ? !value.length : !value;
+});

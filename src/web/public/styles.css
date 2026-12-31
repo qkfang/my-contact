@@ -159,16 +159,17 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .avatar { display: grid; place-items: center; width: 38px; height: 38px; flex: none; overflow: hidden; border-radius: 50%; background: var(--hue); color: #fff; font-weight: 600; font-size: .9rem; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar.large { width: 60px; height: 60px; font-size: 1.3rem; }
+.open-cell { position: relative; display: block; flex: none; width: max-content; }
+.review-mark { position: absolute; top: -5px; right: -5px; display: grid; border-radius: 50%; background: #c62828; color: #fff; }
+.review-mark svg { width: 15px; height: 15px; stroke-width: 2.4; }
 
 /* Grid */
-.grid { overflow: auto; }
-.grid table { width: 100%; min-width: 102rem; border-collapse: collapse; }
-.grid th { position: sticky; top: 0; z-index: 1; background: var(--raised); color: var(--muted); font-size: .8rem; font-weight: 600; text-align: left; }
+.grid { overflow: auto; isolation: isolate; }
+.grid table { width: 100%; min-width: 64rem; border-collapse: collapse; }
+.grid th { position: sticky; top: 0; z-index: 2; background: var(--raised); color: var(--muted); font-size: .8rem; font-weight: 600; text-align: left; }
 .grid th, .grid td { padding: .35rem .3rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .grid th.narrow { width: 2.6rem; }
-.grid th.col-name { width: 12%; }
-.grid th:is(.col-firstName, .col-middleName, .col-lastName) { width: 7rem; }
-.grid th.col-birthday { width: 7rem; }
+.grid th:is(.col-firstName, .col-lastName) { width: 7rem; }
 .grid .sort { justify-content: flex-start; gap: .3rem; width: 100%; padding: .1rem .5rem; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
 .grid .sort:hover { color: var(--text); }
 .grid .narrow .sort { justify-content: center; gap: .1rem; padding: .1rem 0; }
@@ -181,9 +182,11 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .grid [data-drag], .list [data-drag] { cursor: grab; }
 .grid .open-person { display: block; }
 .grid .open-person .avatar { width: 34px; height: 34px; font-size: .8rem; }
+.grid .name-only { position: absolute; right: -5px; bottom: -5px; display: grid; border-radius: 50%; background: #f2b63c; color: #1f2937; }
+.grid .name-only svg { width: 15px; height: 15px; stroke-width: 2.4; }
 /* The edit button stays in view when the grid scrolls sideways. */
-.grid .edit-cell { position: sticky; right: 0; background: var(--bg); }
-.grid th.edit-cell { z-index: 2; background: var(--raised); }
+.grid .edit-cell { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+.grid th.edit-cell { z-index: 3; background: var(--raised); }
 .grid td input:not([type=checkbox]), .grid td select { padding: .35rem .5rem; border-color: transparent; background: var(--bg); }
 .grid td select { min-width: 8rem; }
 .grid td :is(input, select):hover, .grid td :is(input, select):focus { border-color: var(--line); }

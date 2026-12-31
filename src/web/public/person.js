@@ -153,6 +153,7 @@ function fillForm() {
     form.elements.links.value = person.links.join('\n');
     form.elements.favorite.checked = person.favorite;
     form.elements.archived.checked = Boolean(person.archived);
+    form.elements.review.checked = Boolean(person.review);
     const days = person.keepInTouchDays;
     if (days && !$(`option[value="${days}"]`, form.elements.keepInTouchDays)) {
       form.elements.keepInTouchDays.append(h('option', { value: days }, `Every ${days} days`));
@@ -223,7 +224,7 @@ function renderExtras() {
 const EDITABLE = [
   'name', ...NAME_PARTS, 'namePrefix', 'nameSuffix', 'nickname', 'relationship', 'howWeMet', 'groups', 'company', 'jobTitle',
   'birthday', 'keepInTouchDays', 'categoryId', 'folderId', 'phones', 'emails', 'addresses', 'imAddresses', 'links', 'notes',
-  'favorite', 'archived',
+  'favorite', 'archived', 'review',
 ];
 const editable = (record) => JSON.stringify(EDITABLE.map((field) => record[field] || null));
 
@@ -299,6 +300,7 @@ const readForm = () => {
     notes: value('notes'),
     favorite: form.elements.favorite.checked,
     archived: form.elements.archived.checked,
+    review: form.elements.review.checked,
     // Refused when the person was changed somewhere else in the meantime.
     version: filled?.updatedAt,
   };

@@ -2,10 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toCsv, toVcard } from '../lib/export.js';
 import { parseContacts } from '../lib/import/index.js';
-import { joinName, splitName } from '../public/names.js';
+import { joinName, nameOnly, splitName } from '../public/names.js';
 import { start } from './helpers.js';
 
 const partsOf = ({ firstName, middleName, lastName }) => [firstName, middleName, lastName];
+
+test('a person with nothing but a name is told apart, wherever they are filed', () => {
+  const bare = {
+    name: 'Grace Ho', firstName: 'Grace', lastName: 'Ho', notes: '', phones: [], groups: [], fileCount: 0,
+    keepInTouchDays: null, folderId: 'work', categoryId: 'friend', favorite: true, archived: true,
+  };
+  assert.equal(nameOnly(bare), true);
+  for (const detail of [{ phones: [{ value: '1' }] }, { notes: 'x' }, { groups: ['a'] }, { fileCount: 1 }]) {
+    assert.equal(nameOnly({ ...bare, ...detail }), false, JSON.stringify(detail));
+  }
+});
 
 test('a full name is split into first, middle and last', () => {
   for (const [name, expected] of [

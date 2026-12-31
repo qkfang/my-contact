@@ -7,7 +7,7 @@ import {
 import { openCompare } from './compare.js';
 import { openImport } from './import.js';
 import { NONE, byName, descendants, folderNodes, matchesWords, sortBy } from './organise.js';
-import { NAME_PARTS } from './names.js';
+import { NAME_PARTS, nameOnly } from './names.js';
 import { closePerson, mayClosePerson, openPerson, shownPerson } from './person.js';
 import { openIdentify } from './photos.js';
 import { dueIn, graphOf, isoDay, nextBirthday } from './relations.js';
@@ -29,19 +29,16 @@ const searchText = (c) => [
 const SORTS = {
   name: (c) => c.name,
   firstName: (c) => c.firstName,
-  middleName: (c) => c.middleName,
   lastName: (c) => c.lastName,
   recent: (c) => c.updatedAt,
   company: (c) => c.company,
   contacted: (c) => c.lastContactedAt || '0',
   favorite: (c) => (c.favorite ? '0' : '1'),
-  relationship: (c) => c.relationship,
   phone: (c) => c.phones[0]?.value,
   email: (c) => c.emails[0]?.value,
   categoryId: (c) => nameIn('categories', c.categoryId),
   folderId: (c) => nameIn('folders', c.folderId),
   groups: (c) => c.groups.join(', '),
-  birthday: (c) => c.birthday.slice(-5),
 };
 
 const VIEWS = {
@@ -98,6 +95,10 @@ const editLink = (contact, params) => h('a', {
   class: 'button icon edit', href: personUrl(params, contact.id), 'data-open': true, title: 'Edit', 'aria-label': `Edit ${contact.name}`,
 }, icon('edit'));
 
+const reviewMark = (contact) => (contact.review
+  ? h('span', { class: 'review-mark', role: 'img', title: 'Needs review', 'aria-label': 'Needs review' }, icon('review'))
+  : null);
+
 function listRow(view, contact, params, selected) {
   const subtitle = [contact.relationship, [contact.jobTitle, contact.company].filter(Boolean).join(', '),
     nameIn('folders', contact.folderId), nameIn('categories', contact.categoryId)]
@@ -105,7 +106,7 @@ function listRow(view, contact, params, selected) {
   return h('li', { 'data-id': contact.id, 'data-drag': contact.id, draggable: 'true', class: contact.archived ? 'archived' : false },
     h('input', { type: 'checkbox', name: 'ids', value: contact.id, checked: selected.has(contact.id), 'aria-label': `Select ${contact.name}` }),
     h('a', { class: 'row-link', href: personUrl(params, contact.id), 'data-open': true },
-      avatar(contact),
+      h('span', { class: 'open-cell' }, avatar(contact), reviewMark(contact)),
       h('span', { class: 'lines' },
         h('strong', {}, contact.nickname ? `${contact.name} (${contact.nickname})` : contact.name),
         h('small', {}, subtitle))),
@@ -123,15 +124,10 @@ function listRow(view, contact, params, selected) {
 /* Grid */
 
 const COLUMNS = [
-  { key: 'name', label: 'Name' },
   { key: 'firstName', label: 'First name' },
-  { key: 'middleName', label: 'Middle name' },
   { key: 'lastName', label: 'Last name' },
-  { key: 'relationship', label: 'Who they are' },
-  { key: 'company', label: 'Company' },
   { key: 'phone', label: 'Phone' },
   { key: 'email', label: 'Email' },
-  { key: 'birthday', label: 'Birthday' },
   { key: 'categoryId', label: 'Category', list: 'categories', param: 'category' },
   { key: 'folderId', label: 'Folder', list: 'folders', param: 'folder' },
   { key: 'groups', label: 'Groups' },
@@ -142,18 +138,13 @@ const columnsFor = (params) => COLUMNS.filter((c) => !(c.param && params.get(c.p
 
 /** What the grid shows for a column, and what it sends to save a new value. */
 const FIELDS = {
-  name: { show: (c) => c.name },
   firstName: { show: (c) => c.firstName },
-  middleName: { show: (c) => c.middleName },
   lastName: { show: (c) => c.lastName },
-  relationship: { show: (c) => c.relationship },
-  company: { show: (c) => c.company },
   phone: { show: (c) => c.phones[0]?.value ?? '', send: (c, value) => ({ phones: first(c.phones, value, 'mobile') }) },
   email: { show: (c) => c.emails[0]?.value ?? '', send: (c, value) => ({ emails: first(c.emails, value, 'home') }) },
   categoryId: { show: (c) => c.categoryId ?? '' },
   folderId: { show: (c) => c.folderId ?? '' },
   groups: { show: (c) => c.groups.join(', '), send: (c, value) => ({ groups: value.split(/[,;，]/).map((g) => g.trim()).filter(Boolean) }) },
-  birthday: { show: (c) => c.birthday.replace(/^--/, '') },
 };
 
 /** The list with its first value changed. A blank value removes it. */
@@ -185,14 +176,15 @@ function saveRow(row, control) {
     const { interactions, files, ...summary } = saved;
     state.contacts[state.contacts.findIndex((c) => c.id === summary.id)] = summary;
     for (const each of [row, ...$$(`#content tr[data-id="${summary.id}"]`)]) each.dataset.version = summary.updatedAt;
+    $('.name-only', row).hidden = !nameOnly(summary);
     for (const [c, value] of sent) {
       // Shows the value as stored, unless it was edited again in the meantime.
       if ((c.type === 'checkbox' ? c.checked : c.value) !== value) continue;
       delete c.dataset.unsaved;
       if (c.type !== 'checkbox') c.value = FIELDS[c.dataset.field].show(summary);
     }
-    // A new full name changes its parts, and the other way round.
-    for (const key of ['name', ...NAME_PARTS]) {
+    // Nobody is left without a name, so clearing the parts can fill them in again.
+    for (const key of NAME_PARTS) {
       const control = $(`[data-field="${key}"]:not([data-unsaved])`, row);
       if (control) control.value = FIELDS[key].show(summary);
     }
@@ -206,17 +198,22 @@ function gridRow(contact, params, selected) {
       filingOptions(list, contact[key], list === 'folders' ? 'No folder' : 'No category'))
     : h('input', {
       'data-field': key, value: FIELDS[key].show(contact), 'aria-label': label, autocomplete: 'off',
-      placeholder: key === 'birthday' ? 'MM-DD' : false,
     }));
   return h('tr', { 'data-id': contact.id, 'data-version': contact.updatedAt, class: contact.archived ? 'archived' : false },
     pickCell(contact.id, contact.name, selected),
     h('td', {}, favourite(contact.favorite, contact.name)),
-    h('td', {}, h('a', {
-      class: 'open-person', href: personUrl(params, contact.id), 'data-open': true, 'data-drag': contact.id,
-      title: 'Open, or drag onto a folder, category or group', 'aria-label': `Open ${contact.name}`,
-    }, avatar(contact))),
-    columnsFor(params).map((c) => h('td', { class: `col-${c.key}` }, input(c))),
-    h('td', { class: 'edit-cell' }, editLink(contact, params)));
+    h('td', { class: 'edit-cell' }, editLink(contact, params)),
+    h('td', {}, h('span', { class: 'open-cell' },
+      h('a', {
+        class: 'open-person', href: personUrl(params, contact.id), 'data-open': true, 'data-drag': contact.id,
+        title: 'Open, or drag onto a folder, category or group', 'aria-label': `Open ${contact.name}`,
+      }, avatar(contact)),
+      reviewMark(contact),
+      h('span', {
+        class: 'name-only', role: 'img', title: 'Name only: no other details', 'aria-label': 'Name only',
+        hidden: !nameOnly(contact),
+      }, icon('name-only')))),
+    columnsFor(params).map((c) => h('td', { class: `col-${c.key}` }, input(c))));
 }
 
 function grid(people, params, selected, sort, onSort) {
@@ -224,9 +221,9 @@ function grid(people, params, selected, sort, onSort) {
     h('thead', {}, h('tr', {},
       pickHeader(),
       sortHeader({ key: 'favorite', label: 'Favorite', symbol: 'star', narrow: true }, sort, onSort),
+      h('th', { class: 'narrow edit-cell' }, h('span', { class: 'hidden-label' }, 'Edit')),
       h('th', { class: 'narrow' }, h('span', { class: 'hidden-label' }, 'Open')),
-      columnsFor(params).map((c) => sortHeader(c, sort, onSort)),
-      h('th', { class: 'narrow edit-cell' }, h('span', { class: 'hidden-label' }, 'Edit')))),
+      columnsFor(params).map((c) => sortHeader(c, sort, onSort)))),
     h('tbody', {
       onchange: (event) => {
         const control = event.target;
@@ -536,11 +533,13 @@ export function peoplePage(params, { selected, limit, render }) {
 
   // Birthdays and reminders come in their own order until a column is chosen.
   const sortKey = current.order ? `people-${view}` : 'people';
-  const sort = sortOf(sortKey) ?? (current.order ? null : { key: 'name', ascending: true });
+  // A remembered sort on a column that has since been removed is ignored.
+  const saved = sortOf(sortKey);
+  const sort = SORTS[saved?.key] ? saved : (current.order ? null : { key: 'name', ascending: true });
   let found = state.contacts.filter((c) => (!current.filter || Boolean(current.filter(c))) && matchesWords(searchText(c), query));
   found = sortBy(found, SORTS.name);
   if (current.order) found.sort((a, b) => current.order(a) - current.order(b));
-  if (sort) found = sortBy(found, SORTS[sort.key] ?? SORTS.name, sort.ascending);
+  if (sort) found = sortBy(found, SORTS[sort.key], sort.ascending);
 
   const layout = layoutOf('people');
   const shown = found.slice(0, limit);

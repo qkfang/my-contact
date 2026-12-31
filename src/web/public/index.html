@@ -73,9 +73,10 @@
       <button type="button" role="tab" data-tab="links">Relationships</button>
       <button type="button" role="tab" data-tab="activity">Activity</button>
       <button type="button" role="tab" data-tab="files">Files</button>
+      <button type="button" role="tab" data-tab="attributes">Attributes</button>
     </div>
 
-    <form id="details" data-panel="details story profession" autocomplete="off">
+    <form id="details" data-panel="details story profession attributes" autocomplete="off">
       <div class="stack" data-panel="details">
       <div class="fields">
         <label class="wide">Full name <input name="name" required maxlength="200" placeholder="First, middle and last are filled in from it"></label>
@@ -88,8 +89,6 @@
         </div>
         <label>Nickname <input name="nickname" maxlength="100"></label>
         <label class="wide">Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
-        <label>Category <select name="categoryId"></select></label>
-        <label>Folder <select name="folderId"></select></label>
         <label>Birthday <input name="birthday" placeholder="1990-05-23 or 05-23"></label>
         <label>Keep in touch
           <select name="keepInTouchDays">
@@ -111,6 +110,7 @@
       <label>Notes <textarea name="notes" rows="4" maxlength="20000" placeholder="Likes, family, things to remember…"></textarea></label>
       <label class="check"><input type="checkbox" name="favorite"> Favorite</label>
       <label class="check"><input type="checkbox" name="archived"> Archived</label>
+      <label class="check"><input type="checkbox" name="review"> Review</label>
       </div>
       <div class="fields" data-panel="story">
         <label class="wide">Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
@@ -119,6 +119,10 @@
       <div class="fields" data-panel="profession">
         <label class="wide">Company <input name="company" maxlength="200"></label>
         <label class="wide">Job title <input name="jobTitle" maxlength="200"></label>
+      </div>
+      <div class="fields" data-panel="attributes">
+        <label>Category <select name="categoryId"></select></label>
+        <label>Folder <select name="folderId"></select></label>
       </div>
       <footer>
         <button type="button" class="danger" id="delete">Delete</button>

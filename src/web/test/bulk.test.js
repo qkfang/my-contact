@@ -76,6 +76,19 @@ test('groups are added and removed by comma, and folder and category are applied
   assert.deepEqual([filed.folderId, filed.categoryId], [null, category.id]);
 });
 
+test('review is marked and cleared in bulk, and a save that does not mention it keeps it', async (t) => {
+  const { call, add, bulk, people } = await setup(t);
+  const ann = await add({ name: 'Ann' });
+  const reviews = async () => (await people()).map((p) => p.review);
+
+  assert.deepEqual(await bulk('review', [ann.id]), { changed: 1, unchanged: 0 });
+  await call(`/api/contacts/${ann.id}`, { method: 'PUT', body: { name: 'Ann' } });
+  await call(`/api/contacts/${ann.id}`, { method: 'PATCH', body: { company: 'Acme' } });
+  assert.deepEqual(await reviews(), [true]);
+  await bulk('unreview', [ann.id]);
+  assert.deepEqual(await reviews(), [false]);
+});
+
 test('duplicates and merges have their own files, so either side can be removed for good', async (t) => {
   const { call, add, bulk, people, post } = await setup(t);
   const read = async (person) => (await call(`/api/contacts/${person.id}/files/${person.files[0].id}`)).body;

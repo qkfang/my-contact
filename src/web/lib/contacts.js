@@ -132,6 +132,7 @@ export function normalize(input, previous) {
   contact.folderId = text(input.folderId, 60) || null;
   contact.favorite = input.favorite === true;
   contact.archived = input.archived === true;
+  contact.review = input.review === true;
   const days = input.keepInTouchDays;
   if (days !== null && days !== undefined && days !== '' && days !== 0) {
     if (!Number.isInteger(days) || days < 1 || days > 3650) {

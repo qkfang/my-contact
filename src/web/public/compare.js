@@ -27,6 +27,7 @@ const FIELDS = [
   { key: 'folderId', label: 'Folder', kind: 'folders', none: 'No folder' },
   { key: 'favorite', label: 'Favorite', kind: 'check' },
   { key: 'archived', label: 'Archived', kind: 'check' },
+  { key: 'review', label: 'Review', kind: 'check' },
   { key: 'phones', label: 'Phones', kind: 'items' },
   { key: 'emails', label: 'Emails', kind: 'items' },
   { key: 'addresses', label: 'Addresses', kind: 'items' },

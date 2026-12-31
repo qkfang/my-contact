@@ -201,8 +201,8 @@ export function createService({ contacts, files, faces, organiser, log = console
       await organiser.check(ownerId, normalize(input, existing), existing);
       return change(ownerId, id, (current) => {
         checkVersion(input.version, current);
-        // Clients that do not know about archiving or the newer fields leave them as they were.
-        const kept = ['archived', ...ADDED_FIELDS]
+        // Clients that do not know about archiving, review or the newer fields leave them as they were.
+        const kept = ['archived', 'review', ...ADDED_FIELDS]
           .filter((field) => input[field] === undefined && current[field] !== undefined)
           .map((field) => [field, current[field]]);
         return { ...current, ...normalize(input, current), ...Object.fromEntries(kept) };
@@ -235,6 +235,8 @@ export function createService({ contacts, files, faces, organiser, log = console
       const edits = {
         favorite: () => ({ favorite: true }),
         unfavorite: () => ({ favorite: false }),
+        review: () => ({ review: true }),
+        unreview: () => ({ review: false }),
         addGroup: (c) => ({ groups: textList([...c.groups, ...groups], 60) }),
         removeGroup: (c) => ({ groups: c.groups.filter((g) => !named.has(g.toLowerCase())) }),
         setFolder: () => filing,
