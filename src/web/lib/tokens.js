@@ -9,9 +9,10 @@ const publicFields = ({ id, key, name, scope, createdAt, expiresAt, lastUsedAt }
 
 /**
  * Personal access tokens for AI agents. Only a hash is stored. The token carries its
- * owner's ID, so that it can be looked up in their partition.
+ * owner's ID, so that it can be looked up in their partition. `local` is a fixed
+ * { token, ownerId } for testing on this computer, which is not stored.
  */
-export function createTokens(store) {
+export function createTokens(store, local) {
   return {
     async list(ownerId) {
       return (await store.list(ownerId)).map(publicFields).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -46,6 +47,10 @@ export function createTokens(store) {
     },
 
     async verify(token) {
+      if (local?.token && token && hash(token) === hash(local.token)) {
+        const expiresAt = new Date(Date.now() + 86400000).toISOString();
+        return { ownerId: local.ownerId, name: 'Local testing', scope: 'write', expiresAt };
+      }
       const match = /^mct_([A-Za-z0-9_-]{1,200})\.[A-Za-z0-9_-]{43}$/.exec(token ?? '');
       if (!match) return null;
       const ownerId = Buffer.from(match[1], 'base64url').toString();

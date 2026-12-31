@@ -1,9 +1,18 @@
+import { ADDRESS_PARTS, formatAddress } from '../public/addresses.js';
+import { NAME_PARTS, joinName, splitName, withNameParts } from '../public/names.js';
+
 export class ValidationError extends Error {
   status = 400;
 }
 
-const TEXT_FIELDS = { nickname: 100, relationship: 100, howWeMet: 500, company: 200, jobTitle: 200, notes: 20000 };
-const LABELLED_FIELDS = { emails: 320, phones: 60, addresses: 500 };
+const TEXT_FIELDS = {
+  namePrefix: 50, nameSuffix: 50,
+  nickname: 100, relationship: 100, howWeMet: 500, company: 200, jobTitle: 200, notes: 20000,
+};
+// The label of an IM address is its service, and that of a related name is how they are related.
+const LABELLED_FIELDS = { emails: 320, phones: 60, addresses: 500, imAddresses: 320, relatedNames: 200 };
+/** Fields that a save leaves as they were when it does not mention them. */
+export const ADDED_FIELDS = ['namePrefix', 'nameSuffix', 'imAddresses', 'relatedNames'];
 const MAX_ITEMS = 30;
 export const MAX_INTERACTIONS = 500;
 
@@ -35,15 +44,38 @@ const itemKeys = {
   emails: (item) => emailKey(item.value),
   phones: (item) => phoneKey(item.value) || item.value,
   addresses: (item) => nameKey(item.value),
+  imAddresses: (item) => item.value && nameKey(`${item.label} ${item.value}`),
+  relatedNames: (item) => item.value && nameKey(`${item.label} ${item.value}`),
 };
 
-function labelled(list, field) {
+function addressParts(item) {
+  const found = Object.fromEntries(Object.keys(ADDRESS_PARTS)
+    .map((key) => [key, text(item?.[key], 200)]).filter(([, part]) => part));
+  // A street that is the whole line says nothing more than the line does.
+  if (Object.keys(found).length === 1 && found.street === text(item?.value, LABELLED_FIELDS.addresses)) return {};
+  return found;
+}
+
+export function labelled(list, field) {
   if (!Array.isArray(list)) return [];
-  const items = list.map((item) => ({
-    label: text(item?.label, 40),
-    value: text(typeof item === 'string' ? item : item?.value, LABELLED_FIELDS[field]),
-  }));
-  return uniqueBy(items, itemKeys[field]).slice(0, MAX_ITEMS);
+  const seen = new Map();
+  for (const item of list) {
+    const parts = field === 'addresses' ? addressParts(item) : {};
+    const entry = {
+      label: text(item?.label, 40),
+      value: text(typeof item === 'string' ? item : item?.value, LABELLED_FIELDS[field])
+        || formatAddress(parts).slice(0, LABELLED_FIELDS[field]),
+      ...parts,
+      ...(item?.preferred === true && { preferred: true }),
+    };
+    const key = itemKeys[field](entry);
+    if (!key) continue;
+    // A repeated value adds only what the first one lacks, such as being the preferred one.
+    seen.set(key, { ...entry, ...seen.get(key) });
+  }
+  // The preferred ones come first, so whatever takes the first one uses them.
+  return [...seen.values()].sort((a, b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred)))
+    .slice(0, MAX_ITEMS);
 }
 
 export function textList(list, max) {
@@ -69,9 +101,27 @@ export function birthdayValue(value) {
   return `${year ?? '-'}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
+/**
+ * The full name and its parts. Whichever side was changed since `previous` fills in the other,
+ * and on a new record whichever side is missing is filled in. What is given for both is kept.
+ */
+function nameFields(input, previous) {
+  // A save that mentions no name at all is not given the old one.
+  const named = ['name', ...NAME_PARTS].some((key) => input?.[key] !== undefined);
+  const before = previous && named ? withNameParts(previous) : null;
+  let name = text(input?.name, 200);
+  let parts = Object.fromEntries(NAME_PARTS.map((key) => [key, text(input?.[key] ?? before?.[key], 100)]));
+  const renamed = before && name !== before.name;
+  const reparted = before && NAME_PARTS.some((key) => parts[key] !== before[key]);
+  const joined = joinName(parts).slice(0, 200);
+  if (joined && (!name || (reparted && !renamed))) name = joined;
+  if (!joined || (renamed && !reparted)) parts = splitName(name, text(input?.company, 200));
+  return { name, ...parts };
+}
+
 /** The fields a person may edit. Everything else on a record is managed by the server. */
-export function normalize(input) {
-  const contact = { name: text(input?.name, 200) };
+export function normalize(input, previous) {
+  const contact = nameFields(input, previous);
   if (!contact.name) throw new ValidationError('Name is required.');
   for (const [field, max] of Object.entries(TEXT_FIELDS)) contact[field] = text(input[field], max);
   for (const field of Object.keys(LABELLED_FIELDS)) contact[field] = labelled(input[field], field);
@@ -97,8 +147,16 @@ export function normalize(input) {
 /** Keeps everything in target, and adds what only source has. */
 export function mergeFields(target, source) {
   const merged = { ...target };
-  for (const field of ['nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'birthday']) {
+  for (const field of ['namePrefix', 'nameSuffix', 'relationship', 'howWeMet', 'company', 'jobTitle', 'birthday']) {
     merged[field] = target[field] || source[field] || '';
+  }
+  const nicknames = [target.nickname, source.nickname].flatMap((value) => (value ?? '').split(/[,，]/));
+  merged.nickname = textList(nicknames, TEXT_FIELDS.nickname).join(', ').slice(0, TEXT_FIELDS.nickname);
+  // A middle name is taken over only from someone with the same first and last names.
+  const [kept, other] = [withNameParts(target), withNameParts(source)];
+  const sameName = ['firstName', 'lastName'].every((key) => kept[key].toLowerCase() === other[key].toLowerCase());
+  if (sameName && !kept.middleName && other.middleName) {
+    Object.assign(merged, { firstName: kept.firstName, middleName: other.middleName, lastName: kept.lastName });
   }
   const notes = [target.notes, source.notes].filter(Boolean);
   merged.notes = uniqueBy(notes, (note) => note).join('\n\n').slice(0, TEXT_FIELDS.notes);
@@ -153,7 +211,12 @@ export function summary(record) {
   const { ownerId, interactions = [], files = [], faces = [], relations = [], photo, ...rest } = record;
   for (const key of Object.keys(rest)) if (key.startsWith('_')) delete rest[key];
   return {
-    ...rest,
+    // Records saved before these fields existed have them blank.
+    namePrefix: '',
+    nameSuffix: '',
+    imAddresses: [],
+    relatedNames: [],
+    ...withNameParts(rest),
     relations,
     lastContactedAt: interactions.reduce((latest, i) => (i.date > latest ? i.date : latest), ''),
     fileCount: files.length,

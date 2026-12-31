@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { buffer as readAll } from 'node:stream/consumers';
 import {
-  MAX_INTERACTIONS, ValidationError, isValidDate, mergeFields, normalize, textList,
+  ADDED_FIELDS, MAX_INTERACTIONS, ValidationError, isValidDate, labelled, mergeFields, normalize, textList,
 } from './contacts.js';
 import { ImageError } from './faces/engine.js';
 import { matchFaces } from './faces/match.js';
 import { parseContacts, planImport } from './import/index.js';
-import { RELATION_TYPES } from '../public/relations.js';
+import { RELATION_TYPES, relationLabel } from '../public/relations.js';
 
 const MAX_FILES_PER_CONTACT = 100;
 const MAX_FACES_PER_PERSON = 10;
@@ -28,6 +28,9 @@ export class HttpError extends Error {
   }
 }
 const notFound = () => new HttpError(404, 'Not found.');
+const personKey = (name) => name.toLowerCase().replace(/\s+/g, ' ').trim();
+/** The full name and each nickname, which is how others may refer to someone. */
+const namesOf = (person) => [...(person.nickname ?? '').split(/[,，]/), person.name].map(personKey).filter(Boolean);
 const now = () => new Date().toISOString();
 // The time of the last change is also a record's version, so it moves on every time.
 const after = (previous) => new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
@@ -194,22 +197,25 @@ export function createService({ contacts, files, faces, organiser, log = console
     },
 
     async update(ownerId, id, input) {
-      const fields = normalize(input);
-      await organiser.check(ownerId, fields, await get(ownerId, id));
+      const existing = await get(ownerId, id);
+      await organiser.check(ownerId, normalize(input, existing), existing);
       return change(ownerId, id, (current) => {
         checkVersion(input.version, current);
-        // Clients that do not know about archiving leave it as it was.
-        return { ...current, ...fields, ...(input.archived === undefined && { archived: current.archived }) };
+        // Clients that do not know about archiving or the newer fields leave them as they were.
+        const kept = ['archived', ...ADDED_FIELDS]
+          .filter((field) => input[field] === undefined && current[field] !== undefined)
+          .map((field) => [field, current[field]]);
+        return { ...current, ...normalize(input, current), ...Object.fromEntries(kept) };
       });
     },
 
     /** Changes only the fields that are given. */
     async patch(ownerId, id, input) {
       const existing = await get(ownerId, id);
-      await organiser.check(ownerId, normalize({ ...existing, ...input }), existing);
+      await organiser.check(ownerId, normalize({ ...existing, ...input }, existing), existing);
       return change(ownerId, id, (current) => {
         checkVersion(input.version, current);
-        return { ...current, ...normalize({ ...current, ...input }) };
+        return { ...current, ...normalize({ ...current, ...input }, current) };
       });
     },
 
@@ -325,15 +331,19 @@ export function createService({ contacts, files, faces, organiser, log = console
     async relate(ownerId, id, relatedId, type) {
       if (!Object.hasOwn(RELATION_TYPES, type)) throw new ValidationError('Choose how they are related.');
       if (id === relatedId) throw new ValidationError('Choose someone else.');
-      await get(ownerId, id);
-      await get(ownerId, relatedId);
+      const mine = new Set(namesOf(await get(ownerId, id)));
+      const theirs = new Set(namesOf(await get(ownerId, relatedId)));
+      // A name that was waiting for the person is now a link.
+      const without = (record, names) => (record.relatedNames ?? []).filter((r) => !names.has(personKey(r.value)));
       await change(ownerId, relatedId, (current) => ({
-        ...current, relations: (current.relations ?? []).filter((e) => e.id !== id),
+        ...current,
+        relations: (current.relations ?? []).filter((e) => e.id !== id),
+        relatedNames: without(current, mine),
       }));
       return change(ownerId, id, (current) => {
         const relations = (current.relations ?? []).filter((e) => e.id !== relatedId);
         if (relations.length >= MAX_RELATIONS) throw new ValidationError('This person has too many connections.');
-        return { ...current, relations: [...relations, { id: relatedId, type }] };
+        return { ...current, relations: [...relations, { id: relatedId, type }], relatedNames: without(current, theirs) };
       });
     },
 
@@ -486,17 +496,33 @@ export function createService({ contacts, files, faces, organiser, log = console
     async import(ownerId, buffer, mode = 'skip') {
       const { contacts: incoming, creates, updates, targets, unreadable } = await this.previewImport(ownerId, buffer, mode);
       const ids = new Map(creates.map((planned) => [planned, randomUUID()]));
-      await pool(creates, (planned) => {
-        const { related, ...fields } = planned;
-        return contacts.create(newRecord(ownerId, fields, ids.get(planned)));
+      const pictures = new Map();
+      await pool(creates, async (planned) => {
+        const { related, photo, ...fields } = planned;
+        await contacts.create(newRecord(ownerId, fields, ids.get(planned)));
+        if (photo) pictures.set(ids.get(planned), photo);
       });
       let updated = 0;
       await pool([...updates], async ([id, list]) => {
         const record = await contacts.update(ownerId, id, (current) => ({
+          // The picture is stored on its own, and is not one of the merged fields.
           ...list.reduce(mergeFields, current), updatedAt: now(),
         }));
-        if (record) updated++;
+        if (!record) return;
+        updated++;
+        const photo = !record.photo && list.find((c) => c.photo)?.photo;
+        if (photo) pictures.set(id, photo);
       });
+      let photos = 0;
+      // One at a time, as each picture is searched for a face.
+      for (const [id, photo] of pictures) {
+        try {
+          await this.setPhoto(ownerId, id, photo);
+          photos++;
+        } catch (error) {
+          if (!(error instanceof ValidationError)) log.error('Could not save an imported photo.', error);
+        }
+      }
       const linked = await this.linkByName(ownerId, incoming.map((contact, i) => ({
         id: targets[i].id ?? ids.get(targets[i]),
         related: mode === 'skip' && targets[i].id ? [] : contact.related,
@@ -507,35 +533,47 @@ export function createService({ contacts, files, faces, organiser, log = console
         updated,
         skipped: incoming.length - creates.length - merged,
         unreadable,
+        ...(photos && { photos }),
         ...linked,
       };
     },
 
-    /** Turns "their spouse is Sam" from an import into links, where exactly that name is on file. */
+    /**
+     * Turns "their spouse is Sam" from an import into links, where exactly that name is on file.
+     * Names that are not on file are kept with the person.
+     */
     async linkByName(ownerId, entries) {
-      const key = (name) => name.toLowerCase().replace(/\s+/g, ' ').trim();
       const people = await list(ownerId);
       const byName = new Map();
       for (const person of people) {
-        for (const name of [person.nickname, person.name]) if (name) byName.set(key(name), person.id);
+        for (const name of namesOf(person)) byName.set(name, person.id);
       }
       const linkedPairs = new Set(people.flatMap((p) => (p.relations ?? []).map((e) => [p.id, e.id].sort().join())));
       const additions = new Map();
+      const additionsFor = (id) => {
+        if (!additions.has(id)) additions.set(id, { relations: [], relatedNames: [] });
+        return additions.get(id);
+      };
       let linked = 0;
       let unmatched = 0;
       for (const { id, related } of entries) {
-        for (const { name, type } of related ?? []) {
-          const other = byName.get(key(name));
-          if (!other) unmatched++;
+        for (const { name, type, label } of related ?? []) {
+          const other = byName.get(personKey(name));
+          if (!other) {
+            unmatched++;
+            if (id) additionsFor(id).relatedNames.push({ label: label ?? relationLabel(type).toLowerCase(), value: name });
+          }
           if (!id || !other || other === id || linkedPairs.has([id, other].sort().join())) continue;
           linkedPairs.add([id, other].sort().join());
-          if (!additions.has(id)) additions.set(id, []);
-          additions.get(id).push({ id: other, type });
+          additionsFor(id).relations.push({ id: other, type });
           linked++;
         }
       }
-      await pool([...additions], ([id, edges]) => contacts.update(ownerId, id, (current) => ({
-        ...current, relations: [...(current.relations ?? []), ...edges].slice(0, MAX_RELATIONS), updatedAt: now(),
+      await pool([...additions], ([id, added]) => contacts.update(ownerId, id, (current) => ({
+        ...current,
+        relations: [...(current.relations ?? []), ...added.relations].slice(0, MAX_RELATIONS),
+        relatedNames: labelled([...(current.relatedNames ?? []), ...added.relatedNames], 'relatedNames'),
+        updatedAt: now(),
       })));
       return { linked, unmatched };
     },

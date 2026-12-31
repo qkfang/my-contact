@@ -1,9 +1,11 @@
 // The dialog for one person: details, relationships, activity and files.
+import { ADDRESS_PARTS, formatAddress } from './addresses.js';
 import { renderLinks } from './connections.js';
+import { NAME_PARTS, joinName, splitName } from './names.js';
 import { NONE } from './organise.js';
 import { route, setParam } from './router.js';
 import {
-  $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, filingOptions, formatIso, h, isoToday, load,
+  $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, filingOptions, formatIso, h, icon, isoToday, load,
   savePhoto, size, state, toast,
 } from './ui.js';
 
@@ -19,26 +21,61 @@ const ROWS = {
   phones: { type: 'tel', placeholder: 'Phone number', label: 'mobile' },
   emails: { type: 'email', placeholder: 'Email address', label: 'home' },
   addresses: { type: 'text', placeholder: 'Street, city, postcode', label: 'home' },
+  imAddresses: { type: 'text', placeholder: 'Account ID', label: '', labelPlaceholder: 'Service', list: 'services' },
 };
 
-/** One phone number, email address or address, with its label. */
+/** The named parts of an address. They make up the line above them. */
+function partFields(element, line, item) {
+  const inputs = Object.entries(ADDRESS_PARTS).map(([part, label]) => h('input', {
+    'data-part': part, value: item[part] ?? '', placeholder: label, 'aria-label': label, maxlength: 200, autocomplete: 'off',
+  }));
+  const compose = () => formatAddress(Object.fromEntries(inputs.map((input) => [input.dataset.part, input.value])));
+  element.addEventListener('input', ({ target }) => {
+    if (target.dataset.part) line.value = compose();
+    // The parts no longer describe a line that was typed over.
+    else if (target === line) for (const input of inputs) input.value = '';
+  });
+  return h('details', {}, h('summary', {}, 'Address parts'), h('div', { class: 'address-parts' }, inputs));
+}
+
+/** One phone number, email address, address or account, with its label. */
 export function itemRow(field, item = { label: ROWS[field].label, value: '' }) {
+  const { type, placeholder, labelPlaceholder = 'Label', list = 'labels' } = ROWS[field];
+  const line = h('input', { class: 'value', type, value: item.value, placeholder, 'aria-label': placeholder });
+  const changed = () => element.dispatchEvent(new Event('input', { bubbles: true }));
+  const preferred = h('button', {
+    type: 'button', class: `icon star ${item.preferred ? 'on' : ''}`, 'aria-pressed': String(Boolean(item.preferred)),
+    'aria-label': 'Preferred', title: 'Preferred. It is listed first.',
+    onclick: () => {
+      const on = preferred.getAttribute('aria-pressed') !== 'true';
+      preferred.setAttribute('aria-pressed', String(on));
+      preferred.classList.toggle('on', on);
+      changed();
+    },
+  }, icon('star'));
   const element = h('div', { class: 'row' },
-    h('input', { class: 'label', list: 'labels', value: item.label, placeholder: 'Label', 'aria-label': 'Label', maxlength: 40 }),
-    h('input', { class: 'value', type: ROWS[field].type, value: item.value, placeholder: ROWS[field].placeholder, 'aria-label': ROWS[field].placeholder }),
+    h('input', { class: 'label', list, value: item.label, placeholder: labelPlaceholder, 'aria-label': labelPlaceholder, maxlength: 40 }),
+    line,
+    preferred,
     h('button', {
       type: 'button', class: 'icon', 'aria-label': 'Remove',
       onclick: () => {
         // Removing is a change, which the dialog has to hear about before the row is gone.
-        element.dispatchEvent(new Event('input', { bubbles: true }));
+        changed();
         element.remove();
       },
     }, '✕'));
+  if (field === 'addresses') element.append(partFields(element, line, item));
   return element;
 }
 
 export const readRows = (holder) => $$('.row', holder)
-  .map((r) => ({ label: $('.label', r).value, value: $('.value', r).value }))
+  .map((r) => ({
+    label: $('.label', r).value,
+    value: $('.value', r).value,
+    ...Object.fromEntries($$('[data-part]', r).filter((p) => p.value.trim()).map((p) => [p.dataset.part, p.value])),
+    ...($('.star', r).getAttribute('aria-pressed') === 'true' && { preferred: true }),
+  }))
   .filter((item) => item.value.trim());
 
 function addRow(field, item) {
@@ -52,7 +89,7 @@ export const mayClosePerson = () => !dirty || confirm('Discard your changes?');
 function showTab(name) {
   tab = name;
   for (const button of $$('[role="tab"]', dialog)) button.setAttribute('aria-selected', String(button.dataset.tab === name));
-  for (const panel of $$('[data-panel]', dialog)) panel.hidden = panel.dataset.panel !== name;
+  for (const panel of $$('[data-panel]', dialog)) panel.hidden = !panel.dataset.panel.split(' ').includes(name);
 }
 
 function renderHeader() {
@@ -108,7 +145,7 @@ function fillForm() {
     addRow('emails');
     form.elements.groups.value = chosen('group');
   } else {
-    for (const name of ['name', 'nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'notes']) {
+    for (const name of ['name', ...NAME_PARTS, 'namePrefix', 'nameSuffix', 'nickname', 'relationship', 'howWeMet', 'company', 'jobTitle', 'notes']) {
       form.elements[name].value = person[name] ?? '';
     }
     form.elements.birthday.value = person.birthday.replace(/^--/, '');
@@ -128,7 +165,9 @@ function fillForm() {
 }
 
 function renderExtras() {
-  for (const button of $$('[role="tab"]:not([data-tab="details"])', dialog)) button.disabled = !person;
+  // The tabs of the form stay open to a new person. The others need a saved one.
+  const formTabs = form.dataset.panel.split(' ');
+  for (const button of $$('[role="tab"]', dialog)) button.disabled = !person && !formTabs.includes(button.dataset.tab);
   $('[data-tab="files"]').textContent = person?.files.length ? `Files (${person.files.length})` : 'Files';
 
   $('#timeline').replaceChildren(...(person?.interactions ?? []).map((entry) => h('li', {},
@@ -156,6 +195,21 @@ function renderExtras() {
       }),
     }, '✕'))));
 
+  // Names from an import for people who are not on file.
+  $('#unlinked').replaceChildren(...(person?.relatedNames ?? []).map((entry, i) => h('li', {},
+    h('div', { class: 'lines' }, h('strong', {}, entry.value), h('small', {}, entry.label)),
+    h('button', {
+      type: 'button', class: 'icon', 'aria-label': `Remove ${entry.value}`,
+      onclick: attempt(async () => {
+        if (!confirm(`Remove ${entry.value}?`)) return;
+        saved(await api(`/contacts/${person.id}`, {
+          method: 'PATCH',
+          body: { relatedNames: person.relatedNames.filter((_, at) => at !== i), version: person.updatedAt },
+        }));
+      }),
+    }, '✕'))));
+  $('#unlinked-title').hidden = !person?.relatedNames.length;
+
   // A link also changes the other person, so everyone is read again.
   renderLinks(person, {
     open: openPerson,
@@ -167,8 +221,9 @@ function renderExtras() {
 }
 
 const EDITABLE = [
-  'name', 'nickname', 'relationship', 'howWeMet', 'groups', 'company', 'jobTitle', 'birthday', 'keepInTouchDays',
-  'categoryId', 'folderId', 'phones', 'emails', 'addresses', 'links', 'notes', 'favorite', 'archived',
+  'name', ...NAME_PARTS, 'namePrefix', 'nameSuffix', 'nickname', 'relationship', 'howWeMet', 'groups', 'company', 'jobTitle',
+  'birthday', 'keepInTouchDays', 'categoryId', 'folderId', 'phones', 'emails', 'addresses', 'imAddresses', 'links', 'notes',
+  'favorite', 'archived',
 ];
 const editable = (record) => JSON.stringify(EDITABLE.map((field) => record[field] || null));
 
@@ -223,6 +278,9 @@ const readForm = () => {
   const rows = (field) => readRows($(`[data-rows="${field}"]`));
   return {
     name: value('name'),
+    ...Object.fromEntries(NAME_PARTS.map((part) => [part, value(part)])),
+    namePrefix: value('namePrefix'),
+    nameSuffix: value('nameSuffix'),
     nickname: value('nickname'),
     relationship: value('relationship'),
     howWeMet: value('howWeMet'),
@@ -236,6 +294,7 @@ const readForm = () => {
     phones: rows('phones'),
     emails: rows('emails'),
     addresses: rows('addresses'),
+    imAddresses: rows('imAddresses'),
     links: value('links').split('\n').map((l) => l.trim()).filter(Boolean),
     notes: value('notes'),
     favorite: form.elements.favorite.checked,
@@ -246,6 +305,18 @@ const readForm = () => {
 };
 
 form.addEventListener('input', () => { dirty = true; });
+// Saving from another tab with no name has to bring the name into view, or the browser cannot point at it.
+form.addEventListener('invalid', () => showTab('details'), true);
+// The full name fills in its parts as it is typed, and a corrected part rebuilds the full name.
+form.addEventListener('input', ({ target }) => {
+  const { elements } = form;
+  if (target.name === 'name') {
+    const parts = splitName(target.value, elements.company.value);
+    for (const part of NAME_PARTS) elements[part].value = parts[part];
+  } else if (NAME_PARTS.includes(target.name)) {
+    elements.name.value = joinName(Object.fromEntries(NAME_PARTS.map((part) => [part, elements[part].value])));
+  }
+});
 form.addEventListener('submit', attempt(async (event) => {
   event.preventDefault();
   const button = $('[type="submit"]', form);

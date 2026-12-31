@@ -112,6 +112,19 @@ test('photos teach faces, which then name people in other photos', async (t) => 
   assert.equal((await call(`/api/contacts/${kept}/photo`, { method: 'DELETE' })).body.faceCount, 0);
 });
 
+test('a token from the environment opens MCP on this computer, never in Azure', async (t) => {
+  const token = 'a'.repeat(64);
+  const status = async (env, sent = token) => {
+    const { base, close } = await start({ MYCT_LOCAL_MCP_TOKEN: token, ...env });
+    t.after(close);
+    const headers = { authorization: `Bearer ${sent}` };
+    return (await fetch(`${base}/mcp`, { method: 'POST', headers })).status;
+  };
+  assert.notEqual(await status({}), 401);
+  assert.equal(await status({}, 'wrong'), 401);
+  assert.equal(await status({ WEBSITE_SITE_NAME: 'web-mct' }), 401);
+});
+
 test('agents reach the app over MCP with a token that limits what they can do', async (t) => {
   const { call, base, close } = await start({}, fakeFaces);
   t.after(close);

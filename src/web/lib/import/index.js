@@ -31,7 +31,8 @@ export async function parseContacts(buffer) {
   }
   const { contacts: found, columns = [], ignored = [] } = parsed;
   if (found.length > MAX_CONTACTS) throw new ValidationError(`Import at most ${MAX_CONTACTS} contacts at a time.`);
-  const contacts = found.filter((c) => c.name).map((c) => ({ ...normalize(c), related: c.related ?? [] }));
+  const contacts = found.filter((c) => c.name)
+    .map((c) => ({ ...normalize(c), related: c.related ?? [], ...(c.photo && { photo: c.photo }) }));
   return { contacts, unreadable: found.length - contacts.length, columns, ignored };
 }
 
@@ -69,6 +70,7 @@ export function planImport(existing, incoming, mode) {
       if (creates.includes(match)) {
         match.related = [...(match.related ?? []), ...(contact.related ?? [])];
         Object.assign(match, mergeFields(match, contact));
+        if (contact.photo) match.photo ??= contact.photo;
       } else if (updates.has(match.id)) updates.get(match.id).push(contact);
       else updates.set(match.id, [contact]);
     }

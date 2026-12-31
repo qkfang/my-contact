@@ -19,6 +19,12 @@
         "redirectPort": 12798
       },
       "tools": ["*"]
+    },
+    "my-contact-local": {
+      "type": "http",
+      "url": "http://localhost:3000/mcp",
+      "headers": { "Authorization": "Bearer ${MYCT_LOCAL_MCP_TOKEN}" },
+      "tools": ["*"]
     }
   }
 }

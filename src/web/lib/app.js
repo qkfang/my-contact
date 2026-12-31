@@ -23,7 +23,11 @@ export function createApp({
   const auth = authentication(env);
   const organiser = createOrganiser({ contacts, setup });
   const service = createService({ contacts, files, faces, organiser, log });
-  const tokens = createTokens(tokenStore);
+  // Never in Azure, where anyone can reach /mcp.
+  const tokens = createTokens(tokenStore, env.WEBSITE_SITE_NAME ? undefined : {
+    token: env.MYCT_LOCAL_MCP_TOKEN,
+    ownerId: env.LOCAL_USER_ID || 'local',
+  });
   const upload = (limits) => multer({
     storage: multer.memoryStorage(),
     limits: { fields: 8, ...limits },

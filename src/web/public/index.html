@@ -52,6 +52,7 @@
   <datalist id="group-names"></datalist>
   <datalist id="person-names"></datalist>
   <datalist id="labels"><option value="mobile"><option value="home"><option value="work"><option value="other"></datalist>
+  <datalist id="services"><option value="skype"><option value="wechat"><option value="whatsapp"><option value="qq"><option value="aim"></datalist>
 
   <dialog id="person" aria-labelledby="person-name">
     <header class="dialog-header">
@@ -67,22 +68,28 @@
     </header>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="details">Details</button>
+      <button type="button" role="tab" data-tab="story">Story</button>
+      <button type="button" role="tab" data-tab="profession">Profession</button>
       <button type="button" role="tab" data-tab="links">Relationships</button>
       <button type="button" role="tab" data-tab="activity">Activity</button>
       <button type="button" role="tab" data-tab="files">Files</button>
     </div>
 
-    <form id="details" data-panel="details" autocomplete="off">
+    <form id="details" data-panel="details story profession" autocomplete="off">
+      <div class="stack" data-panel="details">
       <div class="fields">
-        <label class="wide">Name <input name="name" required maxlength="200"></label>
+        <label class="wide">Full name <input name="name" required maxlength="200" placeholder="First, middle and last are filled in from it"></label>
+        <div class="wide name-parts">
+          <label>Prefix <input name="namePrefix" maxlength="50" placeholder="Dr, Ms…"></label>
+          <label>First name <input name="firstName" maxlength="100"></label>
+          <label>Middle name <input name="middleName" maxlength="100"></label>
+          <label>Last name <input name="lastName" maxlength="100"></label>
+          <label>Suffix <input name="nameSuffix" maxlength="50" placeholder="Jr, PhD…"></label>
+        </div>
         <label>Nickname <input name="nickname" maxlength="100"></label>
-        <label>Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
-        <label class="wide">How we met <input name="howWeMet" maxlength="500" placeholder="Uni orientation, 2012…"></label>
         <label class="wide">Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
         <label>Category <select name="categoryId"></select></label>
         <label>Folder <select name="folderId"></select></label>
-        <label>Company <input name="company" maxlength="200"></label>
-        <label>Job title <input name="jobTitle" maxlength="200"></label>
         <label>Birthday <input name="birthday" placeholder="1990-05-23 or 05-23"></label>
         <label>Keep in touch
           <select name="keepInTouchDays">
@@ -99,10 +106,20 @@
       <fieldset><legend>Phones</legend><div data-rows="phones"></div><button type="button" class="link" data-add="phones">+ Add phone</button></fieldset>
       <fieldset><legend>Emails</legend><div data-rows="emails"></div><button type="button" class="link" data-add="emails">+ Add email</button></fieldset>
       <fieldset><legend>Addresses</legend><div data-rows="addresses"></div><button type="button" class="link" data-add="addresses">+ Add address</button></fieldset>
+      <fieldset><legend>Instant messaging</legend><div data-rows="imAddresses"></div><button type="button" class="link" data-add="imAddresses">+ Add account</button></fieldset>
       <label>Websites and social links <textarea name="links" rows="2" placeholder="One per line"></textarea></label>
       <label>Notes <textarea name="notes" rows="4" maxlength="20000" placeholder="Likes, family, things to remember…"></textarea></label>
       <label class="check"><input type="checkbox" name="favorite"> Favorite</label>
       <label class="check"><input type="checkbox" name="archived"> Archived</label>
+      </div>
+      <div class="fields" data-panel="story">
+        <label class="wide">Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
+        <label class="wide">How we met <input name="howWeMet" maxlength="500" placeholder="Uni orientation, 2012…"></label>
+      </div>
+      <div class="fields" data-panel="profession">
+        <label class="wide">Company <input name="company" maxlength="200"></label>
+        <label class="wide">Job title <input name="jobTitle" maxlength="200"></label>
+      </div>
       <footer>
         <button type="button" class="danger" id="delete">Delete</button>
         <span class="spacer"></span>
@@ -119,6 +136,8 @@
         <button type="submit" class="primary">Link</button>
       </form>
       <div id="links"></div>
+      <h3 id="unlinked-title" hidden>Named, but not in your contacts</h3>
+      <ul class="files" id="unlinked"></ul>
     </section>
 
     <section data-panel="activity">

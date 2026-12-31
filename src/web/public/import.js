@@ -62,6 +62,7 @@ form.addEventListener('submit', attempt(async (event) => {
       `Added ${result.created}, updated ${result.updated}, skipped ${result.skipped}.`,
       result.linked ? `Linked ${result.linked} relationships.` : '',
       result.unmatched ? `${result.unmatched} related names are not in your contacts.` : '',
+      result.photos ? `Set ${result.photos} photos from the file.` : '',
     ].filter(Boolean).join(' ');
     toast('Imported. You can now add their photos below.');
   } catch (error) {
@@ -79,7 +80,7 @@ let matches = [];
 function match(file) {
   const name = key(file.name.replace(/\.[^.]+$/, ''));
   return state.contacts.find((c) => key(c.name) === name)
-    ?? state.contacts.find((c) => c.nickname && key(c.nickname) === name);
+    ?? state.contacts.find((c) => c.nickname?.split(/[,，]/).some((nickname) => key(nickname) === name));
 }
 
 function renderMatches(list) {

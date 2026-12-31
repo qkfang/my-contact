@@ -5,7 +5,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 ## What it does
 
 - **Today:** birthdays coming up, people you meant to get in touch with, and recent activity.
-- **People:** contact details, who they are, how you met, groups, notes and reminders. Show them as a list, or as a grid that saves as you type. Search and sort. The grid of one folder has no Folder column, and the grid of one category has no Category column. A save is refused, and the row turns red, when the person was changed somewhere else in the meantime.
+- **People:** names, contact details, who they are, how you met, groups, notes and reminders. Contact details are phones, emails, postal addresses with their parts (street, city, postal code and so on), instant messaging accounts and websites, each with a label and an optional preferred one, listed first. Names can have a prefix and suffix. Type a full name and the first, middle and last names are filled in; correct a part and the full name follows. This also happens to names from imports, AI agents and people saved earlier. Email addresses, phone numbers and company names are left unsplit. Who they are and how you met are on a person's **Story** tab, and their company and job title on the **Profession** tab. Show people as a list, or as a grid that saves as you type. Search and sort. The grid of one folder has no Folder column, and the grid of one category has no Category column. A save is refused, and the row turns red, when the person was changed somewhere else in the meantime.
 - **Several at once:** tick people, or Shift-click and Ctrl-click rows, then move them to a folder or category, add or remove groups, favorite, duplicate, merge or delete. **Compare** shows two people side by side.
 - **Trash:** deleting or merging moves people to Trash. Restore them there, or delete them permanently. Until then they are left out of search, reminders, exports, face matching and AI agents.
 - **Categories and folders:** set up your own in **Settings**, then move people between them by dragging, in the grid or several at once. Exports do not include them.
@@ -13,7 +13,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
 - **Files:** attach documents to a person (25 MB each).
 - **Activity:** log calls, messages, visits, gifts and notes.
-- **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn and iPhone exports, and their relationships. Photos can be added in bulk. Export to CSV or vCard.
+- **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn, iPhone, Android and Samsung exports, and their relationships. Related people who are not in your contacts are kept by name on the **Relationships** tab. Photos inside a vCard file are imported, and others can be added in bulk. To keep everything from a file that repeats people, choose **Add new details to them**. Export to CSV or vCard; photos and files are not exported.
 - **AI agents:** an MCP endpoint at `/mcp`.
 
 ## Where data is kept
@@ -51,6 +51,15 @@ Faces are found with [YuNet](https://github.com/opencv/opencv_zoo/tree/main/mode
 
 Open **AI agent access**, create a token and copy the configuration it shows for VS Code, GitHub Copilot CLI or Claude Code. Agents can then ask things like "who is Sam's partner?", "whose birthday is coming up?" or "who is in this photo?".
 
+In this repository, [.mcp.json](.mcp.json) already has two servers:
+
+| Server | App | Token |
+| --- | --- | --- |
+| `my-contact` | Deployed | Set `MYCT_MCP_TOKEN` to a token made in that app |
+| `my-contact-local` | `http://localhost:3000/mcp` | `./script/set-mcp-token.ps1` |
+
+`set-mcp-token.ps1` keeps one token in `.env` and sets `MYCT_LOCAL_MCP_TOKEN` from it, so there is nothing to create in the app. It can read and change, and the deployed app never accepts it. `script/run.ps1` runs it for you; `-New` replaces the token.
+
 | Tools | Token needed |
 | --- | --- |
 | `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `identify_people_in_photo` | Read only |
@@ -84,12 +93,11 @@ npm start        # http://localhost:3000
 npm test
 ```
 
-A local run needs no Azure. It keeps data in `src/web/.data` and only accepts connections from this computer. To work with the data in Azure instead:
+`npm start` needs no Azure. It keeps data in `src/web/.data` and only accepts connections from this computer. To run the app against the data in Azure instead, so that changes are saved in Cosmos DB and Blob Storage:
 
 ```powershell
-./script/dev-access.ps1 -Enable   # Writes src/web/.env and opens the firewalls to you
-cd src/web; npm start
-./script/dev-access.ps1 -Disable
+./script/run.ps1                  # Opens access if needed, then keeps the app running until Ctrl+C
+./script/dev-access.ps1 -Disable  # When you are done
 ```
 
 ## Deploy

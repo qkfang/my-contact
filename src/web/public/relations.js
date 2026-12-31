@@ -103,14 +103,15 @@ export function suggestions(people, id, graph = graphOf(people)) {
   if (!person) return [];
   const linked = new Set([id, ...(graph.get(id) ?? []).map((e) => e.id)]);
   const addresses = new Set((person.addresses ?? []).map((a) => clean(a.value)).filter((a) => a.length > 8));
-  const family = familyName(person.name);
+  const familyOf = (p) => (p.lastName ? clean(p.lastName) : familyName(p.name));
+  const family = familyOf(person);
   const company = clean(person.company ?? '');
   const result = [];
   for (const other of people) {
     if (linked.has(other.id)) continue;
     if ((other.addresses ?? []).some((a) => addresses.has(clean(a.value)))) {
       result.push({ id: other.id, reason: 'Same address', type: 'relative', rank: 0 });
-    } else if (family && familyName(other.name) === family) {
+    } else if (family && familyOf(other) === family) {
       result.push({ id: other.id, reason: 'Same family name', type: 'relative', rank: 1 });
     } else if (company && clean(other.company ?? '') === company) {
       result.push({ id: other.id, reason: `Both at ${other.company}`, type: 'colleague', rank: 2 });

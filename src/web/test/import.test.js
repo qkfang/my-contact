@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { normalize } from '../lib/contacts.js';
+import { mergeFields, normalize } from '../lib/contacts.js';
 import { toCsv, toVcard } from '../lib/export.js';
 import { parseContacts, planImport } from '../lib/import/index.js';
 
@@ -27,7 +27,7 @@ test('reads an Outlook export in the ANSI code page with day-first dates', async
   assert.equal(zoe.name, 'Zoë Fox');
   assert.equal(zoe.birthday, '1990-04-03');
   assert.deepEqual(zoe.phones.map((p) => p.label), ['mobile', 'business']);
-  assert.deepEqual(zoe.addresses, [{ label: 'home', value: '1 High St, Sydney' }]);
+  assert.deepEqual(zoe.addresses, [{ label: 'home', value: '1 High St, Sydney', street: '1 High St', city: 'Sydney' }]);
   assert.deepEqual(zoe.groups, ['Work', 'Golf']);
 });
 
@@ -49,23 +49,58 @@ test('reads vCards from phones', async () => {
   ].join('\r\n'));
   assert.equal(apple.name, '王小明');
   assert.equal(apple.birthday, '--03-09');
-  assert.deepEqual(apple.phones, [{ label: 'mother', value: '+61 400 000 003' }]);
+  assert.deepEqual(apple.phones, [{ label: 'mother', value: '+61 400 000 003', preferred: true }]);
   assert.equal(apple.notes, 'Line one\nLine two, with a comma and a very long tail');
   assert.equal(android.name, '李雷');
   assert.deepEqual(android.phones, [{ label: 'mobile', value: '0400000004' }]);
 });
 
+test('keeps every field of an Android and Samsung vCard', async () => {
+  const [{ related, photo, ...contact }] = (await parseContacts(Buffer.from([
+    'BEGIN:VCARD', 'VERSION:2.1', 'N:Lee;Ann;;Dr;Jr', 'FN:Ann Lee',
+    'TEL;CELL:0400000001', 'TEL;HOME;FAX:0290000001', 'TEL;CELL;PREF:0400000002', 'EMAIL;X-INTERNET:ann@example.com',
+    'ADR;HOME;PREF:;;1 High St;Sydney CBD;NSW;2000;AU', 'X-SAMSUNGADR;HOME:;CBD;1 High St;Sydney;NSW;2000;AU;1 High St Sydney',
+    'X-AIM:live:ann', 'X-ANDROID-CUSTOM:vnd.android.cursor.item/nickname;Annie;1;;;;',
+    'X-ANDROID-CUSTOM:vnd.android.cursor.item/relation;Bo Lee;14;;;;',
+    'X-ANDROID-CUSTOM:vnd.android.cursor.item/relation;Cy;0;Mentor;;;',
+    'PHOTO;ENCODING=BASE64;JPEG:/9j/', ' 4AAQ', '', 'END:VCARD',
+  ].join('\r\n')))).contacts;
+  assert.equal(contact.namePrefix, 'Dr');
+  assert.equal(contact.nameSuffix, 'Jr');
+  assert.equal(contact.nickname, 'Annie');
+  assert.deepEqual(contact.phones, [
+    { label: 'mobile', value: '0400000002', preferred: true },
+    { label: 'mobile', value: '0400000001' },
+    { label: 'home fax', value: '0290000001' },
+  ]);
+  assert.deepEqual(contact.emails, [{ label: '', value: 'ann@example.com' }]);
+  assert.deepEqual(contact.addresses, [{
+    label: 'home', value: '1 High St Sydney', extendedAddress: 'CBD', street: '1 High St', city: 'Sydney',
+    region: 'NSW', postalCode: '2000', country: 'AU', preferred: true,
+  }]);
+  assert.deepEqual(contact.imAddresses, [{ label: 'aim', value: 'live:ann' }]);
+  assert.deepEqual(related, [{ type: 'spouse', name: 'Bo Lee' }, { type: 'other', name: 'Cy', label: 'mentor' }]);
+  assert.deepEqual([...photo], [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+});
+
 test('an export can be imported again without losing anything', async () => {
   const original = normalize({
     name: 'Jo "JJ" Ng, Jr; 張偉',
+    namePrefix: 'Dr',
+    nameSuffix: 'PhD',
     nickname: 'JJ',
     relationship: 'Cousin',
     company: '=SUM(1)',
     birthday: '1991-07-08',
     notes: 'First line\nSecond; line, with \\ and a long tail '.repeat(3).trim(),
-    emails: [{ label: 'work', value: 'jo@example.com' }],
-    phones: [{ label: 'mobile', value: '+61 400 000 005' }, { label: 'home', value: '02 9000 0001' }],
-    addresses: [{ label: 'home', value: '2 Low Rd, Perth' }],
+    emails: [{ label: 'work', value: 'jo@example.com', preferred: true }, { value: 'jj@example.com' }],
+    phones: [{ label: 'mobile', value: '+61 400 000 005' }, { label: 'home fax', value: '02 9000 0001' }],
+    addresses: [
+      { label: 'home', value: '2 Low Rd, Perth' },
+      { label: 'work', value: 'Level 3; 4 Top St, Perth', street: '4 Top St', city: 'Perth', postalCode: '6000' },
+      { label: 'other', poBox: '7', country: 'AU', preferred: true },
+    ],
+    imAddresses: [{ label: 'aim', value: 'live:jo', preferred: true }, { label: '', value: 'jo_1' }],
     links: ['https://example.com/a?b=1,2'],
     groups: ['Family', 'Book club'],
     favorite: true,
@@ -94,6 +129,15 @@ test('relationships are read from sheets, Google and Apple exports, and written 
   const expected = [[{ type: 'manager', name: 'Bo' }], [{ type: 'report', name: 'Ann' }]];
   assert.deepEqual(await related(toCsv(people)), expected);
   assert.deepEqual(await related(toVcard(people)), expected);
+});
+
+test('merging keeps both nicknames and the preferred phone', () => {
+  const merged = mergeFields(
+    normalize({ name: 'Ann', nickname: 'Annie', phones: [{ value: '0400 000 001' }] }),
+    normalize({ name: 'Ann', nickname: 'annie, An', phones: [{ value: '+61 400 000 001', preferred: true }] }),
+  );
+  assert.equal(merged.nickname, 'Annie, An');
+  assert.deepEqual(merged.phones, [{ label: '', value: '0400 000 001', preferred: true }]);
 });
 
 test('family members who share a phone are not duplicates of each other', () => {

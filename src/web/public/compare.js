@@ -11,6 +11,11 @@ let sides = [];
 // "adds" means that an arrow adds to what is there, so nothing is lost.
 const FIELDS = [
   { key: 'name', label: 'Name' },
+  { key: 'namePrefix', label: 'Prefix' },
+  { key: 'firstName', label: 'First name' },
+  { key: 'middleName', label: 'Middle name' },
+  { key: 'lastName', label: 'Last name' },
+  { key: 'nameSuffix', label: 'Suffix' },
   { key: 'nickname', label: 'Nickname' },
   { key: 'relationship', label: 'Who they are' },
   { key: 'howWeMet', label: 'How we met' },
@@ -25,6 +30,7 @@ const FIELDS = [
   { key: 'phones', label: 'Phones', kind: 'items' },
   { key: 'emails', label: 'Emails', kind: 'items' },
   { key: 'addresses', label: 'Addresses', kind: 'items' },
+  { key: 'imAddresses', label: 'Instant messaging', kind: 'items' },
   { key: 'links', label: 'Websites', kind: 'lines' },
   { key: 'groups', label: 'Groups', kind: 'groups', adds: true },
   { key: 'notes', label: 'Notes', kind: 'lines', adds: true },
@@ -37,8 +43,11 @@ const SHOWN = [
   {
     key: 'relations',
     label: 'Relationships',
-    list: (p) => (graphOf(state.contacts).get(p.id) ?? [])
-      .map((e) => `${relationLabel(e.type)}: ${state.contacts.find((c) => c.id === e.id).name}`),
+    list: (p) => [
+      ...(graphOf(state.contacts).get(p.id) ?? [])
+        .map((e) => `${relationLabel(e.type)}: ${state.contacts.find((c) => c.id === e.id).name}`),
+      ...p.relatedNames.map((r) => `${r.label}: ${r.value} (not in your contacts)`),
+    ],
   },
 ];
 
@@ -73,7 +82,8 @@ function read({ key, kind, none }, element) {
 function comparable({ key, kind }, person) {
   const value = person[key];
   if (kind === 'check') return String(Boolean(value));
-  if (kind === 'items') return JSON.stringify(value.map((i) => [i.label, i.value]).sort());
+  // The order of the properties does not matter, nor does the order of the items.
+  if (kind === 'items') return JSON.stringify(value.map((i) => JSON.stringify(Object.entries(i).sort())).sort());
   if (kind === 'groups') return JSON.stringify(value.map((g) => g.toLowerCase()).sort());
   if (key === 'links') return JSON.stringify([...value].sort());
   return String(value ?? '').replace(/\r\n/g, '\n').trim();

@@ -1,5 +1,6 @@
 import { parse } from 'csv-parse/sync';
 import { isValidDate } from '../contacts.js';
+import { joinName } from '../../public/names.js';
 import { relationType } from '../../public/relations.js';
 
 // Covers Google Contacts, Outlook, LinkedIn, this app's export and hand-made sheets.
@@ -8,6 +9,8 @@ const SINGLE = {
   first: ['first name', 'given name', 'firstname'],
   middle: ['middle name', 'additional name'],
   last: ['last name', 'family name', 'surname', 'lastname'],
+  namePrefix: ['name prefix', 'prefix', 'honorific prefix'],
+  nameSuffix: ['name suffix', 'suffix', 'honorific suffix'],
   nickname: ['nickname', 'nick name'],
   relationship: ['relationship'],
   howWeMet: ['how we met', 'met', 'met at', 'how i know them'],
@@ -21,7 +24,14 @@ const SINGLE = {
 const GROUPS = ['group membership', 'labels', 'categories', 'group', 'groups', 'tags'];
 const RELATIONS = ['relationships', 'related people', 'related', 'connections'];
 const LINKS = ['web page', 'website', 'url', 'profile url', 'personal web page'];
-const ADDRESS_PARTS = ['street', 'street 2', 'street 3', 'city', 'state', 'postal code', 'country region', 'country'];
+// The columns for one part of an address, in the order they make up a line, and the field each goes in.
+const PART_COLUMNS = {
+  'po box': 'poBox', 'extended address': 'extendedAddress',
+  street: 'street', 'street 2': 'street', 'street 3': 'street',
+  city: 'city', state: 'region', region: 'region', 'postal code': 'postalCode',
+  'country region': 'country', country: 'country',
+};
+const PART_ORDER = Object.keys(PART_COLUMNS);
 
 const clean = (header) => header.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const split = (value, separator = ':::') => value.split(separator).map((v) => v.trim()).filter(Boolean);
@@ -32,7 +42,9 @@ const isPhone = (h) =>
 function columns(header) {
   const names = header.map(clean);
   const find = (wanted) => names.findIndex((n) => wanted.includes(n));
-  const map = { emails: [], phones: [], addresses: [], structured: {}, groups: [], links: [], relations: [] };
+  const map = {
+    emails: [], phones: [], addresses: [], numbered: {}, structured: {}, ims: [], groups: [], links: [], relations: [],
+  };
   const used = new Set();
   for (const [field, wanted] of Object.entries(SINGLE)) {
     map[field] = find(wanted);
@@ -52,12 +64,23 @@ function columns(header) {
     };
     const part = /^(home|business|other) (.+)$/.exec(name);
     const relation = /^relation (\d+)( value)?$/.exec(name);
+    const address = /^address (\d+) (.+)$/.exec(name);
+    const im = /^im (\d+) value$/.exec(name);
     if (isEmail(name)) map.emails.push(labelFor());
     else if (isPhone(name)) map.phones.push(labelFor());
-    else if (/^address \d+ formatted$/.test(name) || ['address', 'home address', 'work address'].includes(name)) {
-      map.addresses.push(labelFor());
-    } else if (part && ADDRESS_PARTS.includes(part[2])) {
-      (map.structured[part[1]] ??= []).push({ index, order: ADDRESS_PARTS.indexOf(part[2]) });
+    else if (['address', 'home address', 'work address'].includes(name)) map.addresses.push(labelFor());
+    else if (address && (address[2] === 'formatted' || Object.hasOwn(PART_COLUMNS, address[2]))) {
+      const entry = (map.numbered[address[1]] ??= { formatted: -1, labelIndex: -1, parts: [] });
+      entry.labelIndex = find([`address ${address[1]} label`, `address ${address[1]} type`]);
+      used.add(entry.labelIndex);
+      if (address[2] === 'formatted') entry.formatted = index;
+      else entry.parts.push({ index, part: address[2] });
+    } else if (part && Object.hasOwn(PART_COLUMNS, part[2])) {
+      (map.structured[part[1]] ??= []).push({ index, part: part[2] });
+    } else if (im) {
+      const labelIndex = find([`im ${im[1]} service`, `im ${im[1]} label`, `im ${im[1]} type`]);
+      used.add(labelIndex);
+      map.ims.push({ index, labelIndex, label: '' });
     } else if (GROUPS.includes(name)) map.groups.push(index);
     else if (RELATIONS.includes(name)) map.relations.push({ index });
     else if (relation) {
@@ -74,6 +97,13 @@ function columns(header) {
   return map;
 }
 
+/** A named relation. A label that is no known type is kept as written. */
+export function relatedPerson(label, name) {
+  const type = relationType(label);
+  const written = label.toLowerCase().replace(/[-_\s]+/g, ' ').trim();
+  return { type, name, ...(type === 'other' && !['', 'other', 'connected'].includes(written) && { label: written }) };
+}
+
 /** "spouse: Sam Lee" from this app's sheet, or a name with its type in a column of its own. */
 function relatedPeople(value, label) {
   const names = split(value);
@@ -81,16 +111,15 @@ function relatedPeople(value, label) {
   return names.map((entry, i) => {
     const match = !labels.length && /^([^:]+):\s*(.+)$/.exec(entry);
     return match
-      ? { type: relationType(match[1]), name: match[2].trim() }
-      : { type: relationType((labels[i] ?? labels[0] ?? '').replace(/^\* /, '')), name: entry };
+      ? relatedPerson(match[1], match[2].trim())
+      : relatedPerson((labels[i] ?? labels[0] ?? '').replace(/^\* /, ''), entry);
   });
 }
 
-export function displayName({ name, first, middle, last, fallback }) {
-  if (name) return name;
-  const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-  if (first && last && cjk.test(first) && cjk.test(last)) return `${last}${first}`;
-  return [first, middle, last].filter(Boolean).join(' ') || fallback.find(Boolean) || '';
+/** The full name and the parts the file has. Parts it lacks are worked out when the contact is saved. */
+export function nameFrom({ name, first = '', middle = '', last = '', fallback }) {
+  const parts = { firstName: first, middleName: middle, lastName: last };
+  return { name: name || joinName(parts) || fallback.find(Boolean) || '', ...parts };
 }
 
 // Whether 03/04/1990 means 3 April or 4 March depends on who exported it, so look at the whole file.
@@ -159,18 +188,43 @@ export function parseRows(rows) {
   const contacts = data.map((row) => {
     // Removes the guard that export adds to stop spreadsheets running a value as a formula.
     const cell = (index) => (row[index] ?? '').trim().replace(/^'(?=[=@+-])/, '');
+    // Google marks the preferred one with a star before its label.
+    const tag = (labels, i, fallback = '') => {
+      const raw = labels[i] ?? labels[0] ?? fallback;
+      return {
+        label: raw.replace(/^\*\s*/, '').toLowerCase(),
+        ...(raw.startsWith('*') && (i === 0 || labels[i] !== undefined) && { preferred: true }),
+      };
+    };
     const labelled = (entries) => entries.flatMap(({ index, labelIndex, label }) => {
       const labels = split(cell(labelIndex));
-      return split(cell(index)).map((value, i) => ({
-        label: (labels[i] ?? labels[0] ?? label).replace(/^\* /, '').toLowerCase(),
-        value,
-      }));
+      return split(cell(index)).map((value, i) => ({ ...tag(labels, i, label), value }));
     });
+    /** The line and the named parts from columns that each hold one part. */
+    const assemble = (columnsOfParts) => {
+      const found = [...columnsOfParts]
+        .sort((a, b) => PART_ORDER.indexOf(a.part) - PART_ORDER.indexOf(b.part))
+        .map(({ index, part }) => [PART_COLUMNS[part], cell(index)])
+        .filter(([, value]) => value);
+      const fields = {};
+      for (const [field, value] of found) fields[field] = fields[field] ? `${fields[field]}, ${value}` : value;
+      return { value: found.map(([, value]) => value).join(', '), fields };
+    };
 
     const addresses = labelled(map.addresses);
+    for (const { formatted, labelIndex, parts } of Object.values(map.numbered)) {
+      const labels = split(cell(labelIndex));
+      const lines = split(cell(formatted));
+      const { fields } = assemble(parts);
+      if (!lines.length && !Object.keys(fields).length) continue;
+      // Several lines in one cell cannot be told apart by their parts.
+      (lines.length ? lines : ['']).forEach((value, i) => {
+        addresses.push({ ...tag(labels, i), value, ...(lines.length < 2 && fields) });
+      });
+    }
     for (const [label, parts] of Object.entries(map.structured)) {
-      const value = [...parts].sort((a, b) => a.order - b.order).map((p) => cell(p.index)).filter(Boolean).join(', ');
-      if (value) addresses.push({ label: label === 'business' ? 'work' : label, value });
+      const { value, fields } = assemble(parts);
+      if (value) addresses.push({ label: label === 'business' ? 'work' : label, value, ...fields });
     }
 
     let favorite = /^(true|yes|1)$/i.test(cell(map.favorite));
@@ -187,13 +241,15 @@ export function parseRows(rows) {
     const nickname = cell(map.nickname);
     const days = Number(cell(map.keepInTouchDays));
     return {
-      name: displayName({
+      ...nameFrom({
         name: cell(map.name),
         first: cell(map.first),
         middle: cell(map.middle),
         last: cell(map.last),
         fallback: [nickname, company, emails[0]?.value, phones[0]?.value],
       }),
+      namePrefix: cell(map.namePrefix),
+      nameSuffix: cell(map.nameSuffix),
       nickname,
       relationship: cell(map.relationship),
       howWeMet: cell(map.howWeMet),
@@ -205,6 +261,7 @@ export function parseRows(rows) {
       emails,
       phones,
       addresses,
+      imAddresses: labelled(map.ims),
       links: map.links.flatMap((index) => split(cell(index))),
       groups,
       favorite,

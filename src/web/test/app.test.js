@@ -87,6 +87,32 @@ test('importing skips or merges people already there', async (t) => {
   assert.equal((await run('just,some,columns\n1,2,3\n', 'skip')).status, 400);
 });
 
+test('an imported card keeps its photo and unknown relations, and older clients do not erase new fields', async (t) => {
+  const { call, close } = await start();
+  t.after(close);
+  const card = [
+    'BEGIN:VCARD', 'VERSION:3.0', 'FN:Ann Lee', 'N:Lee;Ann;;Dr;', 'X-AIM:live:ann', 'RELATED;TYPE=spouse:Bo Lee',
+    `PHOTO;ENCODING=b;TYPE=PNG:${PNG.toString('base64')}`, 'END:VCARD',
+  ].join('\r\n');
+
+  const result = (await call('/api/import', { method: 'POST', body: form('file', card, 'c.vcf') })).body;
+  assert.equal(result.photos, 1);
+  const [ann] = (await call('/api/contacts')).body;
+  assert.ok(ann.photoVersion);
+  assert.deepEqual(ann.relatedNames, [{ label: 'spouse', value: 'Bo Lee' }]);
+
+  const url = `/api/contacts/${ann.id}`;
+  const saved = (await call(url, { method: 'PUT', body: { name: 'Ann Lee' } })).body;
+  assert.equal(saved.namePrefix, 'Dr');
+  assert.deepEqual(saved.imAddresses, [{ label: 'aim', value: 'live:ann' }]);
+  assert.equal(saved.relatedNames.length, 1);
+
+  // Linking the person who was only a name takes the name off the list.
+  const bo = (await call('/api/contacts', { method: 'POST', body: { name: 'Bo Lee' } })).body;
+  const linked = (await call(`${url}/relations`, { method: 'POST', body: { to: bo.id, type: 'spouse' } })).body;
+  assert.deepEqual(linked.relatedNames, []);
+});
+
 test('requests from other sites and unsigned requests are refused', async (t) => {
   const local = await start();
   t.after(local.close);

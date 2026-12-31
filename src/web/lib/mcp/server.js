@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { ValidationError, details, summary } from '../contacts.js';
 import { ImageError } from '../faces/engine.js';
 import { HttpError, INTERACTION_TYPES } from '../service.js';
+import { ADDRESS_PARTS } from '../../public/addresses.js';
 import {
   RELATION_TYPES, connections, describePath, dueIn, graphOf, nextBirthday, relationLabel, shortestPath, suggestions,
 } from '../../public/relations.js';
@@ -21,9 +22,20 @@ const brief = (p) => ({
   ...(p.birthday && { birthday: p.birthday }),
 });
 
+const items = z.array(z.object({
+  label: z.string().optional(),
+  value: z.string(),
+  preferred: z.boolean().optional().describe('The main one, listed first'),
+})).optional();
+
 const personFields = {
-  name: z.string().max(200).optional(),
-  nickname: z.string().optional(),
+  name: z.string().max(200).optional().describe('Full name. The first, middle and last names are worked out from it'),
+  firstName: z.string().optional().describe('Set the parts when the full name would be divided wrongly'),
+  middleName: z.string().optional(),
+  lastName: z.string().optional(),
+  namePrefix: z.string().optional().describe('Title before the name, such as "Dr"'),
+  nameSuffix: z.string().optional().describe('After the name, such as "Jr" or "PhD"'),
+  nickname: z.string().optional().describe('Several are separated by commas'),
   relationship: z.string().optional().describe('Who they are to the user, such as "sister" or "dentist"'),
   howWeMet: z.string().optional(),
   company: z.string().optional(),
@@ -31,9 +43,17 @@ const personFields = {
   birthday: z.string().optional().describe('YYYY-MM-DD, or MM-DD when the year is unknown'),
   notes: z.string().optional(),
   groups: z.array(z.string()).optional(),
-  emails: z.array(z.object({ label: z.string().optional(), value: z.string() })).optional(),
-  phones: z.array(z.object({ label: z.string().optional(), value: z.string() })).optional(),
-  addresses: z.array(z.object({ label: z.string().optional(), value: z.string() })).optional(),
+  emails: items,
+  phones: items,
+  addresses: z.array(z.object({
+    label: z.string().optional(),
+    value: z.string().optional().describe('The address as one line. Made from the parts when left out'),
+    preferred: z.boolean().optional(),
+    ...Object.fromEntries(Object.keys(ADDRESS_PARTS).map((part) => [part, z.string().optional()])),
+  })).optional(),
+  imAddresses: items.describe('Instant messaging accounts. The label is the service, such as "skype" or "wechat"'),
+  relatedNames: items.describe('Related people who are not saved. The label is how they are related. '
+    + 'Use set_relationship for someone who is'),
   links: z.array(z.string()).optional(),
   favorite: z.boolean().optional(),
   keepInTouchDays: z.number().int().nullable().optional(),
@@ -99,8 +119,10 @@ export function mcpServer({ service, ownerId, canWrite, log = console }) {
     const found = (await everyone()).people.filter((p) => {
       if (group && !p.groups.some((g) => g.toLowerCase() === group.toLowerCase())) return false;
       const text = [
-        p.name, p.nickname, p.relationship, p.howWeMet, p.company, p.jobTitle, p.notes, ...p.groups,
+        p.name, p.firstName, p.middleName, p.lastName, p.namePrefix, p.nameSuffix,
+        p.nickname, p.relationship, p.howWeMet, p.company, p.jobTitle, p.notes, ...p.groups,
         ...p.emails.map((e) => e.value), ...p.addresses.map((a) => a.value),
+        ...p.imAddresses.map((a) => a.value), ...p.relatedNames.map((r) => r.value),
         ...p.phones.flatMap((n) => [n.value, n.value.replace(/[^\d+]/g, '')]),
       ].join('\n').toLowerCase();
       return words.every((w) => text.includes(w));
@@ -176,10 +198,8 @@ export function mcpServer({ service, ownerId, canWrite, log = console }) {
     };
   });
 
-  tool('add_person', 'Add someone new. Search first to avoid adding them twice.', {
-    ...personFields,
-    name: z.string().max(200),
-  }, async (args) => personResult(await service.create(ownerId, args)), true);
+  tool('add_person', 'Add someone new, by full name or by first and last name. Search first to avoid adding them twice.',
+    personFields,  async (args) => personResult(await service.create(ownerId, args)), true);
 
   tool('update_person', 'Change some fields of a person. Lists replace the current ones.', {
     id: z.string(), ...personFields,

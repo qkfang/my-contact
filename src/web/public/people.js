@@ -7,6 +7,7 @@ import {
 import { openCompare } from './compare.js';
 import { openImport } from './import.js';
 import { NONE, byName, descendants, folderNodes, matchesWords, sortBy } from './organise.js';
+import { NAME_PARTS } from './names.js';
 import { closePerson, mayClosePerson, openPerson, shownPerson } from './person.js';
 import { openIdentify } from './photos.js';
 import { dueIn, graphOf, isoDay, nextBirthday } from './relations.js';
@@ -17,14 +18,19 @@ import {
 } from './ui.js';
 
 const searchText = (c) => [
-  c.name, c.nickname, c.relationship, c.howWeMet, c.company, c.jobTitle, c.notes, ...c.groups, ...c.links,
+  c.name, c.firstName, c.middleName, c.lastName, c.namePrefix, c.nameSuffix,
+  c.nickname, c.relationship, c.howWeMet, c.company, c.jobTitle, c.notes, ...c.groups, ...c.links,
   nameIn('categories', c.categoryId), nameIn('folders', c.folderId),
   ...c.emails.map((e) => e.value), ...c.addresses.map((a) => a.value),
+  ...c.imAddresses.map((a) => a.value), ...c.relatedNames.map((r) => r.value),
   ...c.phones.flatMap((p) => [p.value, p.value.replace(/[^\d+]/g, '')]),
 ].join('\n').toLowerCase();
 
 const SORTS = {
   name: (c) => c.name,
+  firstName: (c) => c.firstName,
+  middleName: (c) => c.middleName,
+  lastName: (c) => c.lastName,
   recent: (c) => c.updatedAt,
   company: (c) => c.company,
   contacted: (c) => c.lastContactedAt || '0',
@@ -118,6 +124,9 @@ function listRow(view, contact, params, selected) {
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
+  { key: 'firstName', label: 'First name' },
+  { key: 'middleName', label: 'Middle name' },
+  { key: 'lastName', label: 'Last name' },
   { key: 'relationship', label: 'Who they are' },
   { key: 'company', label: 'Company' },
   { key: 'phone', label: 'Phone' },
@@ -134,6 +143,9 @@ const columnsFor = (params) => COLUMNS.filter((c) => !(c.param && params.get(c.p
 /** What the grid shows for a column, and what it sends to save a new value. */
 const FIELDS = {
   name: { show: (c) => c.name },
+  firstName: { show: (c) => c.firstName },
+  middleName: { show: (c) => c.middleName },
+  lastName: { show: (c) => c.lastName },
   relationship: { show: (c) => c.relationship },
   company: { show: (c) => c.company },
   phone: { show: (c) => c.phones[0]?.value ?? '', send: (c, value) => ({ phones: first(c.phones, value, 'mobile') }) },
@@ -147,7 +159,7 @@ const FIELDS = {
 /** The list with its first value changed. A blank value removes it. */
 function first(list, value, label) {
   const [head, ...rest] = list;
-  return value.trim() ? [{ label: head?.label ?? label, value }, ...rest] : rest;
+  return value.trim() ? [{ ...head, label: head?.label ?? label, value }, ...rest] : rest;
 }
 
 function saveRow(row, control) {
@@ -178,6 +190,11 @@ function saveRow(row, control) {
       if ((c.type === 'checkbox' ? c.checked : c.value) !== value) continue;
       delete c.dataset.unsaved;
       if (c.type !== 'checkbox') c.value = FIELDS[c.dataset.field].show(summary);
+    }
+    // A new full name changes its parts, and the other way round.
+    for (const key of ['name', ...NAME_PARTS]) {
+      const control = $(`[data-field="${key}"]:not([data-unsaved])`, row);
+      if (control) control.value = FIELDS[key].show(summary);
     }
     document.dispatchEvent(new CustomEvent('counts'));
   });
@@ -550,7 +567,7 @@ export function peoplePage(params, { selected, limit, render }) {
     search: `Search ${current.title.toLowerCase()}`,
     layout: { key: 'people', value: layout },
     sorts: layout === 'list' && !current.order
-      ? { key: 'people', value: sort.key, options: [['name', 'Name'], ['recent', 'Recently updated'], ['company', 'Company'], ['contacted', 'Longest since contact']], descending: ['recent'] }
+      ? { key: 'people', value: sort.key, options: [['name', 'Name'], ['lastName', 'Last name'], ['recent', 'Recently updated'], ['company', 'Company'], ['contacted', 'Longest since contact']], descending: ['recent'] }
       : null,
     content,
     more: found.length > shown.length,

@@ -70,3 +70,6 @@ publish/
 *.log
 
 
+
+temp/
+temp/**

@@ -162,11 +162,12 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 
 /* Grid */
 .grid { overflow: auto; }
-.grid table { width: 100%; min-width: 80rem; border-collapse: collapse; }
+.grid table { width: 100%; min-width: 102rem; border-collapse: collapse; }
 .grid th { position: sticky; top: 0; z-index: 1; background: var(--raised); color: var(--muted); font-size: .8rem; font-weight: 600; text-align: left; }
 .grid th, .grid td { padding: .35rem .3rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .grid th.narrow { width: 2.6rem; }
-.grid th.col-name { width: 16%; }
+.grid th.col-name { width: 12%; }
+.grid th:is(.col-firstName, .col-middleName, .col-lastName) { width: 7rem; }
 .grid th.col-birthday { width: 7rem; }
 .grid .sort { justify-content: flex-start; gap: .3rem; width: 100%; padding: .1rem .5rem; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
 .grid .sort:hover { color: var(--text); }
@@ -226,13 +227,18 @@ dialog::backdrop { background: rgb(10 15 25 / .55); }
 .tabs { display: flex; gap: .2rem; margin: .8rem 0 1rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
 .tabs [aria-selected=true] { border-bottom-color: var(--accent); color: var(--accent); }
-dialog form > label, dialog fieldset { margin-top: .8rem; }
+dialog form > label, dialog .stack > label, dialog fieldset { margin-top: .8rem; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
 .fields .wide { grid-column: 1 / -1; }
+.name-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .7rem; }
 fieldset { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 legend { padding: 0 0 .2rem; font-weight: 500; }
-.row { display: flex; gap: .4rem; margin-bottom: .4rem; }
+.row { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .4rem; }
 .row .label { width: 7rem !important; flex: none; }
+.row .value { flex: 1; width: 8rem !important; }
+.row details { flex-basis: 100%; font-size: .85rem; }
+.row summary { color: var(--muted); cursor: pointer; }
+.address-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .4rem; margin-top: .4rem; }
 dialog footer { position: sticky; bottom: -1.2rem; display: flex; gap: .5rem; margin: 1rem -1.2rem -1.2rem; padding: .8rem 1.2rem; border-top: 1px solid var(--line); background: var(--bg); }
 .inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .inline-form input[type=date], .inline-form select { width: auto !important; }
