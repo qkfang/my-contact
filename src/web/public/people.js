@@ -10,11 +10,12 @@ import { NONE, byName, descendants, folderNodes, matchesWords, sortBy } from './
 import { NAME_PARTS, nameOnly } from './names.js';
 import { closePerson, mayClosePerson, openPerson, shownPerson } from './person.js';
 import { openIdentify } from './photos.js';
+import { lastTouch, latestMessages } from './recency.js';
 import { dueIn, graphOf, isoDay, nextBirthday } from './relations.js';
 import { href, setParam } from './router.js';
 import {
-  $, $$, api, attempt, avatar, byId, filingOptions, formatDay, formatIso, h, icon, inDays, load, nameIn, state, toast,
-  today,
+  $, $$, api, attempt, avatar, byId, filingOptions, formatDay, formatIso, h, icon, inDays, load, loadConversations,
+  nameIn, state, toast, today,
 } from './ui.js';
 
 const searchText = (c) => [
@@ -74,8 +75,10 @@ function badge(view, contact) {
   return null;
 }
 
-async function bulk(action, ids, value) {
+/** What was ticked is unticked once changed, so that the next change takes only what is ticked for it. */
+async function bulk(action, ids, value, ticked) {
   const result = await api('/contacts/bulk', { method: 'POST', body: { action, ids, value } });
+  ticked?.clear();
   await load();
   return result;
 }
@@ -99,6 +102,21 @@ const reviewMark = (contact) => (contact.review
   ? h('span', { class: 'review-mark', role: 'img', title: 'Needs review', 'aria-label': 'Needs review' }, icon('review'))
   : null);
 
+const CHANNEL_NAMES = { sms: 'SMS', call: 'Call', email: 'Email', chat: 'Chat', '': 'Logged activity' };
+// Worked out once for each set of conversations that is read.
+const latestByContact = new WeakMap();
+
+/** Floats on the picture of someone who was in touch within the last year. */
+function touchMark(contact) {
+  const { conversations } = state;
+  if (!latestByContact.has(conversations)) latestByContact.set(conversations, latestMessages(conversations));
+  const last = lastTouch(contact, latestByContact.get(conversations).get(contact.id), today());
+  if (!last?.period) return null;
+  const text = `In touch in the last ${last.period.label}\n${CHANNEL_NAMES[last.channel]} on ${formatDay(last.day)}`;
+  return h('span', { class: 'touch-mark', 'data-period': last.period.short, role: 'img', title: text, 'aria-label': text },
+    last.period.short);
+}
+
 function listRow(view, contact, params, selected) {
   const subtitle = [contact.relationship, [contact.jobTitle, contact.company].filter(Boolean).join(', '),
     nameIn('folders', contact.folderId), nameIn('categories', contact.categoryId)]
@@ -106,7 +124,7 @@ function listRow(view, contact, params, selected) {
   return h('li', { 'data-id': contact.id, 'data-drag': contact.id, draggable: 'true', class: contact.archived ? 'archived' : false },
     h('input', { type: 'checkbox', name: 'ids', value: contact.id, checked: selected.has(contact.id), 'aria-label': `Select ${contact.name}` }),
     h('a', { class: 'row-link', href: personUrl(params, contact.id), 'data-open': true },
-      h('span', { class: 'open-cell' }, avatar(contact), reviewMark(contact)),
+      h('span', { class: 'open-cell' }, avatar(contact), reviewMark(contact), touchMark(contact)),
       h('span', { class: 'lines' },
         h('strong', {}, contact.nickname ? `${contact.name} (${contact.nickname})` : contact.name),
         h('small', {}, subtitle))),
@@ -177,6 +195,13 @@ function saveRow(row, control) {
     state.contacts[state.contacts.findIndex((c) => c.id === summary.id)] = summary;
     for (const each of [row, ...$$(`#content tr[data-id="${summary.id}"]`)]) each.dataset.version = summary.updatedAt;
     $('.name-only', row).hidden = !nameOnly(summary);
+    // A new number or address may be that of a conversation. The grid is not drawn again, only the flag.
+    if (sent.some(([c]) => ['phone', 'email'].includes(c.dataset.field))) {
+      await loadConversations();
+      $('.touch-mark', row)?.remove();
+      const mark = touchMark(summary);
+      if (mark) $('.open-cell', row).append(mark);
+    }
     for (const [c, value] of sent) {
       // Shows the value as stored, unless it was edited again in the meantime.
       if ((c.type === 'checkbox' ? c.checked : c.value) !== value) continue;
@@ -215,7 +240,8 @@ function gridRow(contact, params, selected) {
       h('span', {
         class: 'name-only', role: 'img', title: 'Name only: no other details', 'aria-label': 'Name only',
         hidden: !nameOnly(contact),
-      }, icon('name-only')))),
+      }, icon('name-only')),
+      touchMark(contact))),
     columnsFor(params).map((c) => h('td', { class: `col-${c.key}` }, input(c))));
 }
 
@@ -367,7 +393,16 @@ const button = (label, run, attributes = {}) => h('button', { type: 'button', ..
 /** Runs one action on everyone ticked, once their rows are saved. */
 async function applyTo(selected, action, value, done) {
   await readyForBulk();
-  report(await bulk(action, [...selected], value), done);
+  report(await bulk(action, [...selected], value, selected), done);
+}
+
+/** A yes/no attribute: its icon, with the choices shown while it is pointed at or focused. */
+function flag(selected, symbol, label, choices) {
+  return h('span', { class: 'flag' },
+    // Safari does not focus a clicked button by itself.
+    h('button', { type: 'button', class: 'icon', 'aria-label': label, onclick: (event) => event.currentTarget.focus() }, icon(symbol)),
+    h('span', { class: 'flag-options', role: 'group', 'aria-label': label },
+      choices.map(([text, action]) => button(text, () => applyTo(selected, action)))));
 }
 
 function bulkActions(selected) {
@@ -402,8 +437,8 @@ function bulkActions(selected) {
     h('span', { class: 'bulk-groups' }, groups,
       button('Add group', () => tag('addGroup')),
       button('Remove group', () => tag('removeGroup'))),
-    button('Favorite', () => applyTo(selected, 'favorite')),
-    button('Unfavorite', () => applyTo(selected, 'unfavorite')),
+    flag(selected, 'star', 'Favorite', [['Add favorite', 'favorite'], ['Remove favorite', 'unfavorite']]),
+    flag(selected, 'review', 'Review', [['Add review', 'review'], ['Remove review', 'unreview']]),
     button('Duplicate', () => applyTo(selected, 'duplicate', undefined, 'copied')),
     button('Compare', async () => {
       if (selected.size !== 2) throw new Error('Tick two people to compare.');
@@ -458,10 +493,10 @@ async function mergeChosen(selected) {
   dialog.showModal();
 }
 
-export async function dropPeople(kind, value, ids) {
+export async function dropPeople(kind, value, ids, ticked) {
   const id = value === NONE ? '' : value;
   const action = { group: 'addGroup', folder: 'setFolder', category: 'setCategory' }[kind];
-  report(await bulk(action, ids, kind === 'group' ? [id] : id));
+  report(await bulk(action, ids, kind === 'group' ? [id] : id, ticked));
 }
 
 let opening = null;

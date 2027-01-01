@@ -139,6 +139,10 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .bulk input:not([type=checkbox]) { width: 11rem; }
 .bulk [data-end] { margin-left: auto; }
 .bulk-groups { display: flex; flex-wrap: wrap; gap: .5rem; padding-left: .5rem; border-left: 1px solid var(--line); }
+.flag { position: relative; display: inline-flex; }
+.flag-options { display: none; position: absolute; top: 100%; left: 0; z-index: 4; flex-direction: column; padding: .3rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); box-shadow: 0 4px 12px rgb(0 0 0 / .2); }
+.flag:is(:hover, :focus-within) .flag-options { display: flex; }
+.flag-options button { justify-content: flex-start; border: 0; }
 .list-head { margin: 0; padding: 0 .6rem; color: var(--muted); }
 .empty { padding: 1.5rem .6rem; color: var(--muted); }
 #more { align-self: center; flex: none; }
@@ -162,6 +166,11 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 .open-cell { position: relative; display: block; flex: none; width: max-content; }
 .review-mark { position: absolute; top: -5px; right: -5px; display: grid; border-radius: 50%; background: #c62828; color: #fff; }
 .review-mark svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.touch-mark { position: absolute; bottom: -5px; left: -6px; padding: 0 .2rem; border: 1px solid var(--bg); border-radius: 999px; color: #fff; font-size: .62rem; font-weight: 700; line-height: 1.35; cursor: help; }
+.touch-mark[data-period="2w"] { background: #1b7f3b; }
+.touch-mark[data-period="1m"] { background: #0b63ce; }
+.touch-mark[data-period="6m"] { background: #8a5a00; }
+.touch-mark[data-period="1y"] { background: #5d6878; }
 
 /* Grid */
 .grid { overflow: auto; isolation: isolate; }
@@ -271,7 +280,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 /* Dialogs */
 dialog { width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 2rem); padding: 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: 0 1rem 3rem rgb(0 0 0 / .3); }
 dialog::backdrop { background: rgb(10 15 25 / .55); }
-#person { height: min(46rem, calc(100dvh - 2rem)); }
+#person { width: min(80rem, calc(100vw - 1rem)); height: calc(100dvh - 2rem); }
 .wide-dialog { width: min(52rem, calc(100vw - 1rem)); }
 .dialog-header { display: flex; align-items: center; gap: .9rem; margin-bottom: .6rem; }
 .dialog-header .lines { flex: 1; }
@@ -283,7 +292,8 @@ dialog::backdrop { background: rgb(10 15 25 / .55); }
 dialog form > label, dialog .stack > label, dialog fieldset { margin-top: .8rem; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
 .fields .wide { grid-column: 1 / -1; }
-.name-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .7rem; }
+.fields.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.checks { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .4rem; }
 fieldset { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 legend { padding: 0 0 .2rem; font-weight: 500; }
 .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .4rem; }
@@ -310,6 +320,9 @@ dialog footer { position: sticky; bottom: -1.2rem; display: flex; gap: .5rem; ma
 .timeline li, .files li { display: flex; align-items: flex-start; gap: .6rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .timeline .lines, .files .lines { flex: 1; overflow-wrap: anywhere; }
 .timeline p { white-space: pre-wrap; }
+.timeline li > svg { flex: none; margin-top: .2rem; color: var(--muted); }
+.timeline li.missed :is(svg, .said) { color: var(--bad); }
+.timeline .said { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .drop { padding: 1.5rem; border: 2px dashed var(--line); border-radius: var(--radius); text-align: center; font-weight: 400; cursor: pointer; }
 .drop.over { border-color: var(--accent); background: var(--selected); }
 .buttons { display: flex; justify-content: flex-end; margin-top: .6rem; }
@@ -432,7 +445,7 @@ pre { margin: .3rem 0 0; padding: .6rem; overflow: auto; border-radius: var(--ra
 
 @media (max-width: 1000px) {
   .app { grid-template-columns: clamp(11rem, var(--side-width, 200px), 40vw) auto minmax(0, 1fr); }
-  .topnav .brand span, .topnav-end span { display: none; }
+  .topnav .brand span, .topnav-end span { display: none; }
 }
 
 @media (max-width: 760px) {

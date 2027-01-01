@@ -22,7 +22,9 @@ export const svg = (tag, attributes = {}, ...children) =>
 export const icon = (name, attributes = {}) =>
   svg('svg', { 'aria-hidden': 'true', ...attributes }, svg('use', { href: `/icons.svg#${name}` }));
 
-export const state = { contacts: [], trash: [], setup: { categories: [], folders: [], me: null }, me: null };
+export const state = {
+  contacts: [], trash: [], conversations: [], setup: { categories: [], folders: [], me: null }, me: null,
+};
 const listeners = [];
 export const onChange = (listener) => listeners.push(listener);
 export const changed = () => listeners.forEach((listener) => listener());
@@ -48,8 +50,14 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+/** The conversations, which say when each person was last in touch. The page works without them. */
+export const loadConversations = () => api('/conversations').then(
+  (found) => { state.conversations = found; },
+  (error) => toast(error.message, true),
+);
+
 export async function load() {
-  [state.contacts, state.trash] = await Promise.all([api('/contacts'), api('/trash')]);
+  [state.contacts, state.trash] = await Promise.all([api('/contacts'), api('/trash'), loadConversations()]);
   changed();
 }
 

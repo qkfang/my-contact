@@ -37,10 +37,12 @@ function loadList() {
   if (loading) return;
   const request = loading = api('/conversations').catch((error) => {
     toast(error.message, true);
-    return [];
+    return null;
   }).then((found) => {
     if (loading !== request) return;
-    conversations = found;
+    conversations = found ?? [];
+    // The flags on people follow what was just imported, linked or deleted.
+    if (found) state.conversations = found;
     loading = null;
     changed();
   });
@@ -266,6 +268,44 @@ function threadPane(person, who, channel, url) {
   // Once it is on the page.
   queueMicrotask(() => { scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - (fromBottom.get(opened.key) ?? 0); });
   return pane(threadHeader(person, channel, url), scroller);
+}
+
+/* One contact's tab */
+
+function entry(m, conversation, contactId) {
+  const group = conversation.parties.length > 1;
+  const mine = m.direction === 'out';
+  const sender = (m.from && conversation.parties.find((p) => p.key === addressKey(m.from))) || conversation.parties[0];
+  const said = m.channel === 'call'
+    ? [callName(m), m.duration ? lasted(m.duration) : null].filter(Boolean).join(' · ')
+    : `${mine ? 'You: ' : group ? `${nameOf(sender)}: ` : ''}${m.body}`;
+  return h('li', { class: m.status === 'missed' ? 'missed' : false },
+    icon(CHANNEL[m.channel].symbol),
+    h('div', { class: 'lines' },
+      h('strong', {}, `${CHANNEL[m.channel].one} · ${dayOf(m.at)}, ${time(m.at)}`),
+      m.subject ? h('p', {}, m.subject) : null,
+      h('p', { class: 'said' }, said),
+      group ? h('small', {},
+        `Group with ${conversation.parties.filter((p) => personKey(p) !== contactId).map(nameOf).join(', ')}`) : null));
+}
+
+/** Everything said with one contact, the latest first. */
+export function contactInteractions(contactId) {
+  const list = h('ol', { class: 'timeline' });
+  const status = h('p', { class: 'empty' }, 'Loading…');
+  let before = '';
+  const read = async () => {
+    const data = await api(timelinePath(contactId, '', before));
+    const byConversation = new Map(data.conversations.map((c) => [c.id, c]));
+    list.append(...data.messages.reverse().map((m) => entry(m, byConversation.get(m.conversationId), contactId)));
+    before = data.before;
+    earlier.hidden = !before;
+    status.textContent = 'No texts, calls, emails or chats yet.';
+    status.hidden = Boolean(list.children.length);
+  };
+  const earlier = h('button', { type: 'button', hidden: true, onclick: attempt(read) }, 'Show earlier');
+  read().catch((error) => { status.textContent = error.message; });
+  return h('div', {}, list, status, earlier);
 }
 
 export function interactionsPage(params) {

@@ -1,13 +1,14 @@
 // The dialog for one person: details, relationships, activity and files.
 import { ADDRESS_PARTS, formatAddress } from './addresses.js';
 import { renderLinks } from './connections.js';
+import { contactInteractions } from './interactions.js';
 import { NAME_PARTS, joinName, splitName } from './names.js';
 import { NONE } from './organise.js';
 import { PHONE_PARTS, formatPhone, phoneParts } from './phones.js';
 import { href, route, setParam } from './router.js';
 import {
   $, $$, FACE_MESSAGES, api, attempt, avatar, changed, dropTarget, filingOptions, formatIso, h, icon, isoToday, load,
-  savePhoto, size, state, toast,
+  loadConversations, savePhoto, size, state, toast,
 } from './ui.js';
 
 const dialog = $('#person');
@@ -17,6 +18,8 @@ let dirty = false;
 // The record that the Details form was filled from. Its updatedAt is the version that Save sends.
 let filled = null;
 let tab = 'details';
+// Whose interactions the tab holds, and in which version of them.
+let interactionsOf = '';
 
 const ROWS = {
   phones: { type: 'tel', placeholder: 'Phone number', label: 'mobile' },
@@ -113,6 +116,17 @@ function showTab(name) {
   tab = name;
   for (const button of $$('[role="tab"]', dialog)) button.setAttribute('aria-selected', String(button.dataset.tab === name));
   for (const panel of $$('[data-panel]', dialog)) panel.hidden = !panel.dataset.panel.split(' ').includes(name);
+  renderInteractions();
+}
+
+/** Read when the tab is shown, and again once the person has changed. */
+function renderInteractions() {
+  if (tab !== 'interaction' || !person) return;
+  const key = `${person.id}|${person.updatedAt}`;
+  if (key === interactionsOf) return;
+  interactionsOf = key;
+  $('#open-interactions').href = href('interactions', { who: person.id });
+  $('#person-interactions').replaceChildren(contactInteractions(person.id));
 }
 
 function renderHeader() {
@@ -127,7 +141,6 @@ function renderHeader() {
         h('a', { href: `sms:${person.phones[0].value.replace(/[^\d+]/g, '')}` }, 'Message'));
     }
     if (person.emails[0]) actions.push(h('a', { href: `mailto:${person.emails[0].value}` }, 'Email'));
-    actions.push(h('a', { href: href('interactions', { who: person.id }), 'data-nav': true }, 'Interaction'));
     if (state.setup.me === person.id) actions.push(h('span', { class: 'badge' }, 'This is you'));
     for (const link of person.links.slice(0, 4)) {
       const url = /^https?:\/\//i.test(link) ? link : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(link) ? `https://${link}` : null;
@@ -198,6 +211,11 @@ function renderExtras() {
   const formTabs = form.dataset.panel.split(' ');
   for (const button of $$('[role="tab"]', dialog)) button.disabled = !person && !formTabs.includes(button.dataset.tab);
   $('[data-tab="files"]').textContent = person?.files.length ? `Files (${person.files.length})` : 'Files';
+  const said = state.conversations.filter((c) => c.parties.some((p) => p.contactId && p.contactId === person?.id))
+    .flatMap((c) => Object.values(c.channels))
+    .reduce((sum, channel) => sum + channel.count, 0);
+  $('[data-tab="interaction"]').textContent = said ? `Interaction (${said})` : 'Interaction';
+  renderInteractions();
 
   $('#timeline').replaceChildren(...(person?.interactions ?? []).map((entry) => h('li', {},
     h('div', { class: 'lines' },
@@ -280,6 +298,8 @@ function saved(updated) {
 export async function openPerson(id, openTab = 'details') {
   if (dirty && dialog.open && !confirm('Discard your changes?')) return;
   person = id ? await api(`/contacts/${id}`) : null;
+  // Messages may have arrived since the tab was last filled.
+  interactionsOf = '';
   renderHeader();
   fillForm();
   renderExtras();
@@ -357,6 +377,10 @@ form.addEventListener('submit', attempt(async (event) => {
     }));
     fillForm();
     toast('Saved.');
+    // A new number or address may be that of a conversation.
+    await loadConversations();
+    changed();
+    renderExtras();
   } finally {
     button.disabled = false;
   }

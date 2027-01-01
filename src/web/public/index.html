@@ -71,27 +71,27 @@
     </header>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="details">Details</button>
+      <button type="button" role="tab" data-tab="address">Address</button>
+      <button type="button" role="tab" data-tab="social">Social</button>
       <button type="button" role="tab" data-tab="story">Story</button>
       <button type="button" role="tab" data-tab="profession">Profession</button>
       <button type="button" role="tab" data-tab="links">Relationships</button>
+      <button type="button" role="tab" data-tab="interaction">Interaction</button>
       <button type="button" role="tab" data-tab="activity">Activity</button>
       <button type="button" role="tab" data-tab="files">Files</button>
       <button type="button" role="tab" data-tab="attributes">Attributes</button>
     </div>
 
-    <form id="details" data-panel="details story profession attributes" autocomplete="off">
+    <form id="details" data-panel="details address social story profession attributes" autocomplete="off">
       <div class="stack" data-panel="details">
-      <div class="fields">
+      <div class="fields thirds">
         <label class="wide">Full name <input name="name" required maxlength="200" placeholder="First, middle and last are filled in from it"></label>
-        <div class="wide name-parts">
-          <label>Prefix <input name="namePrefix" maxlength="50" placeholder="Dr, Ms…"></label>
-          <label>First name <input name="firstName" maxlength="100"></label>
-          <label>Middle name <input name="middleName" maxlength="100"></label>
-          <label>Last name <input name="lastName" maxlength="100"></label>
-          <label>Suffix <input name="nameSuffix" maxlength="50" placeholder="Jr, PhD…"></label>
-        </div>
+        <label>First name <input name="firstName" maxlength="100"></label>
+        <label>Middle name <input name="middleName" maxlength="100"></label>
+        <label>Last name <input name="lastName" maxlength="100"></label>
         <label>Nickname <input name="nickname" maxlength="100"></label>
-        <label class="wide">Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
+        <label>Prefix <input name="namePrefix" maxlength="50" placeholder="Dr, Ms…"></label>
+        <label>Suffix <input name="nameSuffix" maxlength="50" placeholder="Jr, PhD…"></label>
         <label>Birthday <input name="birthday" placeholder="1990-05-23 or 05-23"></label>
         <label>Keep in touch
           <select name="keepInTouchDays">
@@ -104,16 +104,23 @@
             <option value="365">Every year</option>
           </select>
         </label>
+        <label>Groups <input name="groups" list="group-names" placeholder="Family, Friends (comma separated)"></label>
       </div>
+      <label>Notes <textarea name="notes" rows="4" maxlength="20000" placeholder="Likes, family, things to remember…"></textarea></label>
       <fieldset><legend>Phones</legend><div data-rows="phones"></div><button type="button" class="link" data-add="phones">+ Add phone</button></fieldset>
       <fieldset><legend>Emails</legend><div data-rows="emails"></div><button type="button" class="link" data-add="emails">+ Add email</button></fieldset>
-      <fieldset><legend>Addresses</legend><div data-rows="addresses"></div><button type="button" class="link" data-add="addresses">+ Add address</button></fieldset>
       <fieldset><legend>Instant messaging</legend><div data-rows="imAddresses"></div><button type="button" class="link" data-add="imAddresses">+ Add account</button></fieldset>
-      <label>Websites and social links <textarea name="links" rows="2" placeholder="One per line"></textarea></label>
-      <label>Notes <textarea name="notes" rows="4" maxlength="20000" placeholder="Likes, family, things to remember…"></textarea></label>
-      <label class="check"><input type="checkbox" name="favorite"> Favorite</label>
-      <label class="check"><input type="checkbox" name="archived"> Archived</label>
-      <label class="check"><input type="checkbox" name="review"> Review</label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" name="favorite"> Favorite</label>
+        <label class="check"><input type="checkbox" name="archived"> Archived</label>
+        <label class="check"><input type="checkbox" name="review"> Review</label>
+      </div>
+      </div>
+      <div class="stack" data-panel="address">
+        <fieldset><legend>Addresses</legend><div data-rows="addresses"></div><button type="button" class="link" data-add="addresses">+ Add address</button></fieldset>
+      </div>
+      <div class="stack" data-panel="social">
+        <label>Websites and social links <textarea name="links" rows="8" placeholder="One per line"></textarea></label>
       </div>
       <div class="fields" data-panel="story">
         <label class="wide">Who they are <input name="relationship" maxlength="100" placeholder="Sister, neighbour, dentist…"></label>
@@ -145,6 +152,11 @@
       <div id="links"></div>
       <h3 id="unlinked-title" hidden>Named, but not in your contacts</h3>
       <ul class="files" id="unlinked"></ul>
+    </section>
+
+    <section data-panel="interaction">
+      <p><a id="open-interactions" class="button" data-nav>Open in Interaction</a></p>
+      <div id="person-interactions"></div>
     </section>
 
     <section data-panel="activity">

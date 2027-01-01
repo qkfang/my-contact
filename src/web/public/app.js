@@ -312,7 +312,7 @@ document.addEventListener('drop', attempt(async (event) => {
   const value = rest.join(':');
   const ids = JSON.parse(event.dataTransfer.getData(DRAG));
   await readyForBulk();
-  await dropPeople(kind, value, ids);
+  await dropPeople(kind, value, ids, selected);
 }));
 
 /* The navigation panel is resized by dragging its edge or with the arrow keys. */

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { latestThreads, takeMessages } from '../public/backup.js';
+import { lastTouch, latestMessages } from '../public/recency.js';
 import { start } from './helpers.js';
 
 const BACKUP = `<?xml version='1.0' ?><smses count="4">
@@ -83,6 +84,30 @@ test('messages are grouped by who took part, linked to contacts, and saved once'
   assert.equal((await call(`/api/conversations/${unknown.id}`, { method: 'DELETE' })).status, 204);
   assert.equal((await timeline(bo)).conversations.length, 2);
   assert.equal((await send([{ channel: 'post', at: 1, direction: 'in', parties: [{ address: '1' }] }])).status, 400);
+});
+
+test('a person was last in touch by their latest message, or by what was logged on them', () => {
+  const day = (month, date) => Date.UTC(2026, month - 1, date) / 86400000;
+  const at = (month, date) => new Date(2026, month - 1, date, 23, 30).toISOString();
+  const latest = latestMessages([
+    { parties: [{ contactId: 'bo' }, { contactId: null }], channels: { sms: { at: at(6, 1) }, call: { at: at(5, 1) } } },
+    // A group counts for everyone in it.
+    { parties: [{ contactId: 'bo' }, { contactId: 'cy' }], channels: { chat: { at: at(3, 1) } } },
+  ]);
+  assert.deepEqual([...latest].map(([id, m]) => [id, m.channel]), [['bo', 'sms'], ['cy', 'chat']]);
+
+  const touch = (logged, message, today = day(6, 15)) => {
+    const found = lastTouch({ lastContactedAt: logged }, message, today);
+    return found && [found.day, found.channel, found.period?.short ?? null];
+  };
+  assert.deepEqual(touch('', latest.get('bo')), [day(6, 1), 'sms', '2w']);
+  assert.deepEqual(touch('2026-06-10', latest.get('bo')), [day(6, 10), '', '2w']);
+  assert.deepEqual(touch('2026-01-01', latest.get('bo')), [day(6, 1), 'sms', '2w']);
+  assert.deepEqual(touch('', latest.get('bo'), day(6, 16)), [day(6, 1), 'sms', '1m']);
+  assert.deepEqual(touch('', latest.get('cy')), [day(3, 1), 'chat', '6m']);
+  assert.deepEqual(touch('2025-07-01'), [Date.UTC(2025, 6, 1) / 86400000, '', '1y']);
+  assert.deepEqual(touch('2025-01-01'), [Date.UTC(2025, 0, 1) / 86400000, '', null]);
+  assert.equal(touch(''), null);
 });
 
 test('agents save and read conversations over MCP', async (t) => {
