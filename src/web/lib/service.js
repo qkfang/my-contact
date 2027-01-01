@@ -183,6 +183,8 @@ export function createService({ contacts, files, faces, organiser, log = console
   return {
     list,
     get,
+    folders: async (ownerId) => (await organiser.setup(ownerId)).folders,
+    addFolder: async (ownerId, input) => (await organiser.add(ownerId, 'folders', input)).folders.at(-1),
     /** Those in Trash, the latest first. */
     trash: async (ownerId) => (await contacts.list(ownerId)).filter((r) => r.trashedAt)
       .sort((a, b) => b.trashedAt.localeCompare(a.trashedAt)),

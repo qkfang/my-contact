@@ -183,6 +183,9 @@ export function mcpServer({ service, ownerId, canWrite, log = console }) {
     };
   });
 
+  tool('list_folders', 'The folders people are filed in. A parentId means the folder is inside another.', {},
+    async () => ({ folders: await service.folders(ownerId) }));
+
   tool('identify_people_in_photo', 'Say who is in a photo, by comparing faces with saved contacts. '
     + 'Faces are listed left to right. A "possible" match may be wrong, so say how sure you are.', {
     imageBase64: z.string().describe('JPEG, PNG or WebP, base64 encoded'),
@@ -223,6 +226,16 @@ export function mcpServer({ service, ownerId, canWrite, log = console }) {
 
   tool('remove_relationship', 'Remove the link between two people.', { id: z.string(), relatedId: z.string() },
     async ({ id, relatedId }) => personResult(await service.unrelate(ownerId, id, relatedId)), true);
+
+  tool('add_folder', 'Create a folder. Use list_folders first to avoid adding it twice.', {
+    name: z.string().max(100),
+    parentId: z.string().optional().describe('The folder to put it inside; top level when left out'),
+  }, (args) => service.addFolder(ownerId, args), true);
+
+  tool('move_to_folder', 'Move people into a folder. A person is in at most one folder.', {
+    ids: z.array(z.string()).min(1).max(500).describe('People to move'),
+    folderId: z.string().describe('From list_folders; an empty string takes them out of their folder'),
+  }, ({ ids, folderId }) => service.bulk(ownerId, 'setFolder', ids, folderId), true);
 
   tool('import_contacts', 'Add many people at once from CSV text with a header row, such as '
     + '"Name,Phone,Email,Groups,Birthday,Relationships". Relationships look like "spouse: Sam Lee ::: child: Jo Lee".', {

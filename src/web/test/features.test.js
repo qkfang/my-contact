@@ -157,6 +157,16 @@ test('agents reach the app over MCP with a token that limits what they can do', 
   assert.deepEqual((await run(reader, 'search_people', { query: 'bo' })).people.map((p) => p.name), ['Bo']);
   assert.deepEqual((await run(reader, 'get_person', { id: added.id })).related, [{ id: ann, name: 'Ann', relation: 'Parent' }]);
   assert.match((await run(reader, 'get_person', { id: 'nobody' })).error, /Not found/);
+  assert.ok(readTools.includes('list_folders') && !readTools.includes('move_to_folder'));
+  const folder = await run(writer, 'add_folder', { name: 'Batch' });
+  assert.deepEqual((await run(reader, 'list_folders', {})).folders, [folder]);
+  const move = (folderId) => run(writer, 'move_to_folder', { ids: [added.id], folderId });
+  assert.deepEqual(await move(folder.id), { changed: 1, unchanged: 0 });
+  assert.equal((await run(reader, 'get_person', { id: added.id })).folderId, folder.id);
+  assert.match((await move('gone')).error, /no longer exists/);
+  await move('');
+  assert.equal((await run(reader, 'get_person', { id: added.id })).folderId, null);
+
   const identified = await run(reader, 'identify_people_in_photo', { imageBase64: picture('a').toString('base64') });
   assert.equal(identified.faces[0].match, null);
 

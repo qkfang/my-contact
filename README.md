@@ -63,8 +63,8 @@ In this repository, [.mcp.json](.mcp.json) already has two servers:
 
 | Tools | Token needed |
 | --- | --- |
-| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `identify_people_in_photo` | Read only |
-| `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `import_contacts`, `set_photo` | Read and change |
+| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo` | Read only |
+| `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `add_folder`, `move_to_folder`, `import_contacts`, `set_photo` | Read and change |
 
 - There is no tool to delete people.
 - `/mcp` skips the Entra sign-in and accepts only tokens. A token works until it expires or is revoked, even if its owner is later removed from Entra, so revoke tokens then too.
