@@ -281,6 +281,13 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 
 dialog { width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 2rem); padding: 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: 0 1rem 3rem rgb(0 0 0 / .3); }
 dialog::backdrop { background: rgb(10 15 25 / .55); }
 #person { width: min(80rem, calc(100vw - 1rem)); height: calc(100dvh - 2rem); }
+/* The buttons stay at the bottom of the popup, however little a tab holds. */
+#person[open], #details { display: flex; flex-direction: column; }
+#person > * { flex-shrink: 0; }
+#person .tabs { margin-top: .2rem; }
+#details { flex-grow: 1; gap: 1rem; }
+#details > footer { margin-top: auto; }
+#details [data-panel] > fieldset:first-child, #details [data-panel] > label:first-child { margin-top: 0; }
 .wide-dialog { width: min(52rem, calc(100vw - 1rem)); }
 .dialog-header { display: flex; align-items: center; gap: .9rem; margin-bottom: .6rem; }
 .dialog-header .lines { flex: 1; }
@@ -292,7 +299,7 @@ dialog::backdrop { background: rgb(10 15 25 / .55); }
 dialog form > label, dialog .stack > label, dialog fieldset { margin-top: .8rem; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
 .fields .wide { grid-column: 1 / -1; }
-.fields.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fields.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
 .checks { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .4rem; }
 fieldset { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 legend { padding: 0 0 .2rem; font-weight: 500; }
@@ -445,7 +452,7 @@ pre { margin: .3rem 0 0; padding: .6rem; overflow: auto; border-radius: var(--ra
 
 @media (max-width: 1000px) {
   .app { grid-template-columns: clamp(11rem, var(--side-width, 200px), 40vw) auto minmax(0, 1fr); }
-  .topnav .brand span, .topnav-end span { display: none; }
+  .topnav .brand span, .topnav-end span { display: none; }
 }
 
 @media (max-width: 760px) {
