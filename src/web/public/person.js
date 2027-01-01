@@ -39,7 +39,7 @@ function partFields(element, line, item) {
   return h('details', {}, h('summary', {}, 'Address parts'), h('div', { class: 'address-parts' }, inputs));
 }
 
-/** The boxes of a phone number. They make up the number that is saved. */
+/** The boxes of a phone number, which make up the number that is saved, and the text it reads as. */
 function phoneFields(line, item) {
   const parts = phoneParts(item);
   if (!parts.number) parts.number = item.value;
@@ -48,11 +48,13 @@ function phoneFields(line, item) {
     'data-part': part, type: 'tel', value: parts[part] ?? '', placeholder: label, 'aria-label': label,
     maxlength: part === 'number' ? 60 : 6,
   }));
+  const text = h('span', { class: 'phone-text', 'aria-hidden': 'true' }, line.value);
   const holder = h('div', { class: 'phone-parts' }, inputs);
   holder.addEventListener('input', () => {
     line.value = formatPhone(Object.fromEntries(inputs.map((input) => [input.dataset.part, input.value])));
+    text.textContent = line.value;
   });
-  return holder;
+  return h('div', { class: 'phone' }, text, holder);
 }
 
 /** One phone number, email address, address or account, with its label. */
@@ -182,6 +184,9 @@ function fillForm() {
     form.elements.keepInTouchDays.value = days ?? '';
   }
   $('#delete').hidden = !person;
+  // A saved person is renamed through the name parts. A hidden box cannot be required.
+  form.elements.name.closest('label').hidden = Boolean(person);
+  form.elements.name.required = !person;
   filled = person;
   dirty = false;
 }
@@ -355,7 +360,7 @@ form.addEventListener('submit', attempt(async (event) => {
   }
 }));
 for (const button of $$('[data-add]')) {
-  button.addEventListener('click', () => $('.value', addRow(button.dataset.add)).focus());
+  button.addEventListener('click', () => $('.value:not([type=hidden]), [data-part=number]', addRow(button.dataset.add)).focus());
 }
 for (const button of $$('[role="tab"]', dialog)) button.addEventListener('click', () => showTab(button.dataset.tab));
 

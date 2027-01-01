@@ -240,7 +240,14 @@ legend { padding: 0 0 .2rem; font-weight: 500; }
 .row .label { width: 7rem !important; flex: none; }
 .row .value { flex: 1; width: 8rem !important; }
 .row details { flex-basis: 100%; font-size: .85rem; }
-.phone-parts { display: flex; flex: 1; gap: .4rem; min-width: 14rem; }
+/* The text and the boxes of a phone number lie on each other, so the row keeps its size. */
+.phone { display: grid; flex: 1; min-width: 14rem; }
+.phone > * { grid-area: 1 / 1; }
+.phone-text { display: none; }
+#person .phone-text { display: block; align-self: center; padding: 0 .65rem; overflow-wrap: anywhere; }
+#person .phone:not(:hover, :focus-within, :has([data-part=number]:placeholder-shown)) .phone-parts { opacity: 0; }
+#person .phone:is(:hover, :focus-within, :has([data-part=number]:placeholder-shown)) .phone-text { visibility: hidden; }
+.phone-parts { display: flex; gap: .4rem; }
 .phone-parts input { width: 5rem !important; flex: none; }
 .phone-parts input[data-part=number] { flex: 1; width: 6rem !important; }
 .row summary { color: var(--muted); cursor: pointer; }
