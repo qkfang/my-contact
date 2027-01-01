@@ -10,7 +10,10 @@ export class NotFoundError extends Error {
   expose = true;
 }
 
-const publicSetup = (record) => ({ categories: record?.categories ?? [], folders: record?.folders ?? [] });
+// `me` is the contact who is the user.
+const publicSetup = (record) => ({
+  categories: record?.categories ?? [], folders: record?.folders ?? [], me: record?.me ?? null,
+});
 
 /** Creates or changes one category or folder in place. */
 function edit(setup, list, id, input) {
@@ -97,6 +100,15 @@ export function createOrganiser({ contacts, setup }) {
           throw new ValidationError(`That ${NAMES[list]} no longer exists.`);
         }
       }
+    },
+
+    /** Says which contact the user is. Blank clears it. */
+    async setMe(ownerId, contactId) {
+      if (contactId) {
+        const person = typeof contactId === 'string' && (await contacts.get(ownerId, contactId));
+        if (!person || person.trashedAt) throw new NotFoundError('That person no longer exists.');
+      }
+      return changeSetup(ownerId, (next) => { next.me = contactId || null; });
     },
 
     add: (ownerId, name, input) => changeSetup(ownerId, (next) => edit(next, kind(name), null, input)),

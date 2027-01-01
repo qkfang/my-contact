@@ -15,7 +15,8 @@
       <a class="brand" href="/people" data-nav><svg aria-hidden="true"><use href="/icons.svg#logo"></use></svg><span>My Contact</span></a>
       <nav aria-label="Modules">
         <a href="/people" data-nav data-tab-name="people"><svg aria-hidden="true"><use href="/icons.svg#people"></use></svg>People</a>
-                <a href="/duplicates" data-nav data-tab-name="duplicates"><svg aria-hidden="true"><use href="/icons.svg#merge"></use></svg>Duplicates <span class="count" id="duplicate-count"></span></a>
+        <a href="/interactions" data-nav data-tab-name="interactions"><svg aria-hidden="true"><use href="/icons.svg#chat"></use></svg>Interaction</a>
+        <a href="/duplicates" data-nav data-tab-name="duplicates"><svg aria-hidden="true"><use href="/icons.svg#merge"></use></svg>Duplicates <span class="count" id="duplicate-count"></span></a>
       </nav>
       <nav class="topnav-end" aria-label="Account">
         <a href="/settings" data-nav data-tab-name="settings" title="Categories and folders"><svg aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>Settings</span></a>
@@ -226,6 +227,25 @@
       <p id="photo-summary" role="status"></p>
       <div class="buttons"><button type="button" id="set-photos" disabled>Set photos</button></div>
     </section>
+  </dialog>
+
+  <dialog id="import-messages" class="wide-dialog" aria-labelledby="import-messages-title">
+    <header class="dialog-header">
+      <h2 id="import-messages-title" class="lines">Import texts and calls</h2>
+      <button type="button" class="icon" data-close aria-label="Close">✕</button>
+    </header>
+    <p>Choose an XML backup of messages or of the call log from the Android app <em>SMS Backup &amp; Restore</em>.
+      People are linked by phone number. Pictures and other attachments are not kept.</p>
+    <label class="field">Backup file <input type="file" id="backup-file" accept=".xml,text/xml"></label>
+    <label class="field">What to import
+      <select id="backup-scope">
+        <option value="10">The 10 latest conversations I replied in</option>
+        <option value="50">The 50 latest conversations I replied in</option>
+        <option value="">Everything</option>
+      </select>
+    </label>
+    <p id="backup-summary" role="status"></p>
+    <div class="buttons"><button type="button" class="primary" id="backup-import" disabled>Import</button></div>
   </dialog>
 
   <dialog id="access" class="wide-dialog" aria-labelledby="access-title">

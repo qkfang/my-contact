@@ -1,6 +1,7 @@
 // The shell: the tabs at the top, the navigation panel, the header, and what is shared between tabs.
 import { duplicatesPage } from './duplicates.js';
 import { failed, readyForBulk, saving, setLayout, setSort, settled } from './grid.js';
+import { forgetConversations, interactionsPage } from './interactions.js';
 import { findDuplicates } from './matching.js';
 import { dropPeople, peoplePage, showPerson } from './people.js';
 import { href, navigate, onRoute, route, setParam } from './router.js';
@@ -20,6 +21,9 @@ let ready = false;
 
 function build() {
   const { page: name, params } = route();
+  if (name === 'interactions') return interactionsPage(params);
+  // Read again on the next visit, as contacts may have changed.
+  forgetConversations();
   if (name === 'settings') return settingsPage(params);
   if (name === 'duplicates') return duplicatesPage(params, { limit });
   return peoplePage(params, { selected, limit, render });
@@ -34,7 +38,7 @@ function render() {
   if (!ready) return;
   const { page: name, params } = route();
   // What was ticked belongs to one view, and stays while it is searched.
-  const key = [name, ...['view', 'group', 'folder', 'category', 'tag', 'tab'].map((p) => params.get(p))].join('|');
+  const key = [name, ...['view', 'group', 'folder', 'category', 'tag', 'tab', 'channel', 'person'].map((p) => params.get(p))].join('|');
   const sameView = key === viewKey;
   if (!sameView) {
     viewKey = key;

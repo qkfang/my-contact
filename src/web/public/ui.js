@@ -22,7 +22,7 @@ export const svg = (tag, attributes = {}, ...children) =>
 export const icon = (name, attributes = {}) =>
   svg('svg', { 'aria-hidden': 'true', ...attributes }, svg('use', { href: `/icons.svg#${name}` }));
 
-export const state = { contacts: [], trash: [], setup: { categories: [], folders: [] }, me: null };
+export const state = { contacts: [], trash: [], setup: { categories: [], folders: [], me: null }, me: null };
 const listeners = [];
 export const onChange = (listener) => listeners.push(listener);
 export const changed = () => listeners.forEach((listener) => listener());

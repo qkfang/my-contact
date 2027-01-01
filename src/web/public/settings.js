@@ -1,9 +1,10 @@
 // The categories and folders that people are filed in.
 import { navItem } from './grid.js';
+import { completeness } from './matching.js';
 import { COLOURS, byName, descendants, folderNodes } from './organise.js';
 import { href } from './router.js';
 import {
-  api, attempt, changed, h, icon, load, loadSetup, state, toast,
+  api, attempt, avatar, byId, changed, h, icon, load, loadSetup, state, toast,
 } from './ui.js';
 
 const TABS = {
@@ -15,7 +16,36 @@ const TABS = {
     title: 'Folders', one: 'folder', symbol: 'folder', field: 'folderId',
     help: 'Folders can hold folders. Deleting one moves what it holds up a level.',
   },
+  profile: { title: 'Profile', symbol: 'people' },
 };
+
+/** Which contact is the user, so that conversations show who is who. */
+function profileForm() {
+  const me = byId(state.setup.me);
+  const input = h('input', {
+    name: 'person', list: 'person-names', value: me?.name, required: true, placeholder: 'Your name in your contacts',
+    'aria-label': 'Your contact', autocomplete: 'off', 'data-focus': 'me',
+  });
+  document.querySelector('#person-names').replaceChildren(...state.contacts.map((c) => h('option', { value: c.name })));
+  return h('div', { class: 'settings' },
+    h('p', { class: 'aside' }, 'Choose the contact that is you. Conversations then show which messages and calls are yours.'),
+    me ? h('p', { class: 'profile-me' }, avatar(me), h('strong', {}, me.name),
+      h('small', {}, [me.phones[0]?.value, me.emails[0]?.value].filter(Boolean).join(' · '))) : null,
+    h('form', {
+      class: 'add-form',
+      onsubmit: attempt(async (event) => {
+        event.preventDefault();
+        const wanted = input.value.trim().toLowerCase();
+        // Of several with the name, the one with the most recorded.
+        const [person] = state.contacts.filter((c) => c.name.toLowerCase() === wanted)
+          .sort((a, b) => completeness(b) - completeness(a));
+        if (!person) throw new Error('Choose a name from the list.');
+        await api('/profile', { method: 'PUT', body: { contactId: person.id } });
+        await loadSetup();
+        toast('Saved.');
+      }),
+    }, input, h('button', { type: 'submit', class: 'primary' }, 'Save')));
+}
 
 async function save(method, path, body, message = 'Saved.') {
   try {
@@ -97,19 +127,25 @@ function settingRow(tab, item, depth) {
 export function settingsPage(params) {
   const tab = Object.hasOwn(TABS, params.get('tab') ?? '') ? params.get('tab') : 'categories';
   const { title, one, help } = TABS[tab];
+  const page = {
+    title,
+    count: null,
+    search: null, add: null, layout: null, sorts: null, bulk: null, more: false,
+    sidebar: [h('ul', {}, Object.entries(TABS).map(([id, t]) => navItem({
+      url: href('settings', { tab: id }), symbol: t.symbol, label: t.title, current: id === tab,
+      count: state.setup[id]?.length,
+    })))],
+  };
+  if (tab === 'profile') return { ...page, content: profileForm() };
+
   const rows = tab === 'folders'
     ? folderNodes(state.setup.folders).map(({ folder, depth }) => settingRow(tab, folder, depth))
     : [...state.setup.categories].sort(byName).map((item) => settingRow(tab, item, 0));
   const headings = ['Name', tab === 'folders' ? 'Inside' : 'Colour', 'People', ''];
 
   return {
-    title,
+    ...page,
     count: state.setup[tab].length,
-    search: null, add: null, layout: null, sorts: null, bulk: null, more: false,
-    sidebar: [h('ul', {}, Object.entries(TABS).map(([id, t]) => navItem({
-      url: href('settings', { tab: id }), symbol: t.symbol, label: t.title, current: id === tab,
-      count: state.setup[id].length,
-    })))],
     content: h('div', { class: 'settings' },
       h('p', { class: 'aside' }, `${help} Changes are saved as you make them.`),
       addForm(tab),

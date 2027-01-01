@@ -10,8 +10,9 @@ export async function localStores(folder) {
   if (folder) await mkdir(fileFolder, { recursive: true });
 
   const filePath = (key) => path.join(fileFolder, key.replace(/[^a-zA-Z0-9-]/g, '_'));
-  const [contacts, tokens, setup] = await Promise.all(
-    ['contacts.json', 'tokens.json', 'setup.json'].map((name) => collection(folder && path.join(folder, name))),
+  const [contacts, tokens, setup, messages] = await Promise.all(
+    ['contacts.json', 'tokens.json', 'setup.json', 'messages.json']
+      .map((name) => collection(folder && path.join(folder, name))),
   );
 
   const files = {
@@ -39,7 +40,7 @@ export async function localStores(folder) {
     async ping() {},
   };
 
-  return { contacts, tokens, setup, files };
+  return { contacts, tokens, setup, messages, files };
 }
 
 /** Records that each belong to one owner, saved to a JSON file when a path is given. */
@@ -65,8 +66,15 @@ async function collection(dataFile) {
   const owned = (ownerId, id) => (records.get(id)?.ownerId === ownerId ? records.get(id) : null);
 
   return {
-    async list(ownerId) {
-      return structuredClone([...records.values()].filter((r) => r.ownerId === ownerId));
+    async list(ownerId, where = {}) {
+      return structuredClone([...records.values()].filter((r) => r.ownerId === ownerId
+        && Object.entries(where).every(([field, value]) => r[field] === value)));
+    },
+    async add(record) {
+      if (records.has(record.id)) return false;
+      records.set(record.id, structuredClone(record));
+      await save();
+      return true;
     },
     async get(ownerId, id) {
       return structuredClone(owned(ownerId, id));

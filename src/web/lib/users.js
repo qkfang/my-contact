@@ -4,6 +4,13 @@ import { randomInt } from 'node:crypto';
 const CODE_CHARACTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const newCode = () => Array.from({ length: 6 }, () => CODE_CHARACTERS[randomInt(CODE_CHARACTERS.length)]).join('');
 
+// Containers added after the first release. Those who registered earlier get them when next needed.
+const ADDED_CONTAINERS = { messagesContainer: 'messages' };
+const addedNames = (code) => Object.fromEntries(
+  Object.entries(ADDED_CONTAINERS).map(([key, suffix]) => [key, `${code}-${suffix}`]),
+);
+const isCurrent = (space) => Object.keys(ADDED_CONTAINERS).every((key) => space[key]);
+
 function newSpace(userId) {
   const code = newCode();
   return {
@@ -15,6 +22,7 @@ function newSpace(userId) {
     setupContainer: `${code}-setup`,
     tokensContainer: `${code}-tokens`,
     blobContainer: `${code}-files`,
+    ...addedNames(code),
     createdAt: new Date().toISOString(),
     // False until the containers exist and hold what the user had before.
     ready: false,
@@ -24,9 +32,10 @@ function newSpace(userId) {
 /**
  * Who has registered, and where their data is. `records` keeps one record for each user:
  * read(userId), create(record), which says false when the user or the code is already there,
- * and replace(record). `setUp` creates a user's containers and must be safe to repeat.
+ * and replace(record). `setUp` creates a user's containers and must be safe to repeat, and so
+ * must `addContainers`, which creates only the named ones.
  */
-export function createUserDirectory({ records, setUp }) {
+export function createUserDirectory({ records, setUp, addContainers = async () => {} }) {
   // A space never changes once it is ready.
   const ready = new Map();
   const pending = new Map();
@@ -44,8 +53,13 @@ export function createUserDirectory({ records, setUp }) {
       space = (await records.create(fresh)) ? fresh : await read(userId);
     }
     if (!space.ready) {
+      space = { ...addedNames(space.code), ...space };
       await setUp(space);
       space = { ...space, ready: true };
+      await records.replace(space);
+    } else if (!isCurrent(space)) {
+      space = { ...addedNames(space.code), ...space };
+      await addContainers(Object.keys(ADDED_CONTAINERS).map((key) => space[key]));
       await records.replace(space);
     }
     ready.set(userId, space);
@@ -64,7 +78,8 @@ export function createUserDirectory({ records, setUp }) {
 
     /** The user's space, which is created the first time. Only for someone who has signed in. */
     async register(userId) {
-      if (ready.has(userId)) return ready.get(userId);
+      const known = ready.get(userId);
+      if (known && isCurrent(known)) return known;
       // The page asks for several things at once, which all wait for the same registration.
       if (!pending.has(userId)) pending.set(userId, provision(userId).finally(() => pending.delete(userId)));
       return pending.get(userId);

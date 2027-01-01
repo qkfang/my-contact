@@ -8,10 +8,10 @@ const MAX_BODY = 15 * 1024 * 1024;
  * The /mcp endpoint. Agents send a personal access token made on the web page, so it sits
  * outside App Service authentication. Each request is handled on its own, without sessions.
  */
-export function mcpEndpoint({ service, tokens, log = console }) {
+export function mcpEndpoint({ service, messaging, tokens, log = console }) {
   const handler = createMcpHandler(
     ({ authInfo }) => mcpServer({
-      service, ownerId: authInfo.extra.ownerId, canWrite: authInfo.scopes.includes('write'), log,
+      service, messaging, ownerId: authInfo.extra.ownerId, canWrite: authInfo.scopes.includes('write'), log,
     }),
     { legacy: 'stateless', maxRequestBodySize: MAX_BODY, onerror: (error) => log.error('MCP request failed.', error) },
   );

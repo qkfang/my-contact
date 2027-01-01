@@ -85,8 +85,12 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
     async setUp(space) {
       // One at a time, as Cosmos DB can refuse changes that overlap.
       for (const own of Object.values(SHARED_CONTAINERS)) await createContainer(space[own]);
+      await createContainer(space.messagesContainer);
       await blobService.getContainerClient(space.blobContainer).createIfNotExists();
       await copyShared(space);
+    },
+    async addContainers(names) {
+      for (const name of names) await createContainer(name);
     },
   });
 
@@ -94,7 +98,9 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
     await userRecords.read();
   };
   const collectionOf = (key) => collection(async (ownerId) => {
-    const space = await users.find(ownerId);
+    let space = await users.find(ownerId);
+    // Someone already registered, who may only be using an agent, gets a container added since.
+    if (space && !space[key]) space = await users.register(ownerId);
     return space && database.container(space[key]);
   }, ping);
 
@@ -134,6 +140,7 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
     contacts: collectionOf('peopleContainer'),
     tokens: collectionOf('tokensContainer'),
     setup: collectionOf('setupContainer'),
+    messages: collectionOf('messagesContainer'),
     files,
   };
 }
@@ -141,13 +148,29 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
 /** `containerFor` gives the owner's container, or null when they have not registered. */
 function collection(containerFor, ping) {
   const store = {
-    async list(ownerId) {
+    /** All of the owner's records, or those whose fields equal the ones in `where`. */
+    async list(ownerId, where = {}) {
       const container = await containerFor(ownerId);
       if (!container) return [];
+      const fields = Object.entries(where);
+      const filter = fields.map(([field], i) => `c.${field} = @p${i}`).join(' AND ');
       const { resources } = await container.items
-        .query('SELECT * FROM c', { partitionKey: ownerId })
+        .query({
+          query: `SELECT * FROM c${filter && ` WHERE ${filter}`}`,
+          parameters: fields.map(([, value], i) => ({ name: `@p${i}`, value })),
+        }, { partitionKey: ownerId })
         .fetchAll();
       return resources;
+    },
+    /** Creates the record, unless its ID is taken, which says false. */
+    async add(record) {
+      try {
+        await store.create(record);
+        return true;
+      } catch (error) {
+        if (error.code === 409) return false;
+        throw error;
+      }
     },
     async get(ownerId, id) {
       const container = await containerFor(ownerId);

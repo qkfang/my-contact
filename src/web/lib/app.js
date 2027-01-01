@@ -7,6 +7,7 @@ import { ValidationError, details, summary } from './contacts.js';
 import { toCsv, toVcard } from './export.js';
 import { ImageError } from './faces/engine.js';
 import { mcpEndpoint } from './mcp/endpoint.js';
+import { createMessaging } from './messages.js';
 import { createOrganiser } from './organiser.js';
 import { HttpError, createService } from './service.js';
 import { createTokens } from './tokens.js';
@@ -17,12 +18,13 @@ export const MAX_FILE_SIZE = 25 * MB;
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function createApp({
-  contacts, tokens: tokenStore, files, setup, users, faces, env = process.env, log = console,
+  contacts, tokens: tokenStore, files, setup, messages, users, faces, env = process.env, log = console,
 }) {
   const app = express();
   const auth = authentication(env);
   const organiser = createOrganiser({ contacts, setup });
   const service = createService({ contacts, files, faces, organiser, log });
+  const messaging = createMessaging({ store: messages, people: service.list, organiser });
   // Never in Azure, where anyone can reach /mcp.
   const tokens = createTokens(tokenStore, env.WEBSITE_SITE_NAME ? undefined : {
     token: env.MYCT_LOCAL_MCP_TOKEN,
@@ -64,7 +66,7 @@ export function createApp({
     if (Date.now() - health.time > 15000) {
       let ok = auth.ready;
       try {
-        await Promise.all([contacts.ping(), tokenStore.ping(), files.ping(), setup.ping()]);
+        await Promise.all([contacts.ping(), tokenStore.ping(), files.ping(), setup.ping(), messages.ping()]);
       } catch (error) {
         log.error('Health check failed.', error);
         ok = false;
@@ -75,7 +77,7 @@ export function createApp({
   });
 
   // Agents use an access token instead of signing in.
-  app.all('/mcp', mcpEndpoint({ service, tokens, log }));
+  app.all('/mcp', mcpEndpoint({ service, messaging, tokens, log }));
 
   app.use(auth.middleware);
   // Another site cannot send this header without a CORS preflight, which is never granted.
@@ -88,7 +90,7 @@ export function createApp({
   const pages = path.join(import.meta.dirname, '..', 'public');
   app.use(express.static(pages));
   // Each tab has its own address. The script shows what it names.
-  app.get(['/people', '/duplicates', '/settings'], (request, response) => {
+  app.get(['/people', '/interactions', '/duplicates', '/settings'], (request, response) => {
     response.sendFile('index.html', { root: pages });
   });
 
@@ -159,6 +161,30 @@ export function createApp({
   });
   api.delete('/setup/:list/:id', async (request, response) => {
     response.json(await organiser.drop(request.user.id, request.params.list, request.params.id));
+  });
+
+  api.put('/profile', async (request, response) => {
+    response.json(await messaging.setProfile(request.user.id, request.body?.contactId));
+  });
+  api.get('/conversations', async (request, response) => {
+    response.json(await messaging.list(request.user.id));
+  });
+  api.post('/conversations/import', async (request, response) => {
+    response.json(await messaging.import(request.user.id, request.body?.messages));
+  });
+  api.get('/conversations/:id', async (request, response) => {
+    const { channel, before } = request.query;
+    response.json(await messaging.get(request.user.id, request.params.id, {
+      channel: String(channel ?? ''), before: String(before ?? ''),
+    }));
+  });
+  api.put('/conversations/:id/link', async (request, response) => {
+    const { key, contactId } = request.body ?? {};
+    response.json(await messaging.link(request.user.id, request.params.id, key, contactId));
+  });
+  api.delete('/conversations/:id', async (request, response) => {
+    await messaging.remove(request.user.id, request.params.id);
+    response.status(204).end();
   });
 
   api.post('/contacts/:id/interactions', async (request, response) => {

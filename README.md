@@ -14,6 +14,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
 - **Files:** attach documents to a person (25 MB each).
 - **Activity:** log calls, messages, visits, gifts and notes.
+- **Interaction:** conversations by text, call, email and chat, grouped by who took part. Your messages are on the right, and everyone else's on the left. People are linked by phone number or email address, and an unknown number can be linked by hand. Choose which contact is you under **Settings > Profile**. **Import texts & calls** reads XML backups from the Android app SMS Backup & Restore; what is already saved is skipped, and attachments are not kept. Email and chat have no import in the page yet; AI agents can add them.
 - **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn, iPhone, Android and Samsung exports, and their relationships. Related people who are not in your contacts are kept by name on the **Relationships** tab. Photos inside a vCard file are imported, and others can be added in bulk. To keep everything from a file that repeats people, choose **Add new details to them**. Export to CSV or vCard; photos and files are not exported.
 - **AI agents:** an MCP endpoint at `/mcp`.
 
@@ -24,7 +25,8 @@ A personal relationship manager for the people around you, written in Node.js. I
 | One record for each user, with their 6-character code | Cosmos DB (`cosmos-mct`, database `contacts`, container `users`) |
 | People, relationships, activity, file lists and face descriptions | Cosmos DB, container `{code}-people` |
 | AI access token hashes | Cosmos DB, container `{code}-tokens` |
-| Categories and folders | Cosmos DB, container `{code}-setup` |
+| Categories, folders and your profile | Cosmos DB, container `{code}-setup` |
+| Conversations and their messages | Cosmos DB, container `{code}-messages` |
 | Photos and files | Blob Storage (`stgmct`, container `{code}-files`) |
 
 The app does no encryption of its own; Azure encrypts both stores at rest. Storage and Cosmos DB have account keys switched off, the web app signs in to them with a managed identity, and they accept traffic only from the web app and the person who last ran `deploy.ps1`, who can read everyone's data there. Deleted files can be recovered for 30 days, and Cosmos DB can be restored to any point in the last 7 days.
@@ -63,8 +65,8 @@ In this repository, [.mcp.json](.mcp.json) already has two servers:
 
 | Tools | Token needed |
 | --- | --- |
-| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo` | Read only |
-| `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `add_folder`, `move_to_folder`, `import_contacts`, `set_photo` | Read and change |
+| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo`, `get_my_profile`, `list_conversations`, `get_conversation` | Read only |
+| `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `add_folder`, `move_to_folder`, `import_contacts`, `set_photo`, `set_my_profile`, `import_messages`, `link_conversation_party` | Read and change |
 
 - There is no tool to delete people.
 - `/mcp` skips the Entra sign-in and accepts only tokens. A token works until it expires or is revoked, even if its owner is later removed from Entra, so revoke tokens then too.

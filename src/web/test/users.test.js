@@ -53,6 +53,18 @@ test('a failed registration is finished later with the same names', async () => 
   assert.equal((await users.find('one')).ready, true);
 });
 
+test('someone registered earlier gets the containers added since', async () => {
+  const fake = fakes();
+  fake.saved.set('old', { id: 'old', code: 'abc123', ready: true });
+  const added = [];
+  const users = createUserDirectory({ ...fake, addContainers: async (names) => added.push(...names) });
+
+  assert.equal((await users.find('old')).messagesContainer, undefined);
+  assert.equal((await users.register('old')).messagesContainer, 'abc123-messages');
+  await users.register('old');
+  assert.deepEqual([added, fake.setUps], [['abc123-messages'], []]);
+});
+
 test('signing in registers a user, and an access token does not', async (t) => {
   const registered = [];
   const users = { register: async (id) => registered.push(id) };
