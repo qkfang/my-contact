@@ -38,7 +38,7 @@ function render() {
   if (!ready) return;
   const { page: name, params } = route();
   // What was ticked belongs to one view, and stays while it is searched.
-  const key = [name, ...['view', 'group', 'folder', 'category', 'tag', 'tab', 'channel', 'person'].map((p) => params.get(p))].join('|');
+  const key = [name, ...['view', 'group', 'folder', 'category', 'tag', 'tab', 'show'].map((p) => params.get(p))].join('|');
   const sameView = key === viewKey;
   if (!sameView) {
     viewKey = key;

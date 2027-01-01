@@ -10,3 +10,6 @@ export const addressKey = (address) => (address.includes('@') ? emailKey(address
 
 /** What tells one conversation from another: who took part. */
 export const conversationKey = (parties) => [...new Set(parties.map((p) => addressKey(p.address)))].sort().join('|');
+
+/** Who a party is: their contact, whichever of their numbers was used, or else the address. */
+export const personKey = (party) => party.contactId ?? party.key;

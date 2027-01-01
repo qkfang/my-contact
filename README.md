@@ -14,7 +14,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
 - **Files:** attach documents to a person (25 MB each).
 - **Activity:** log calls, messages, visits, gifts and notes.
-- **Interaction:** conversations by text, call, email and chat, grouped by who took part. Your messages are on the right, and everyone else's on the left. People are linked by phone number or email address, and an unknown number can be linked by hand. Choose which contact is you under **Settings > Profile**. **Import texts & calls** reads XML backups from the Android app SMS Backup & Restore; what is already saved is skipped, and attachments are not kept. Email and chat have no import in the page yet; AI agents can add them.
+- **Interaction:** everyone you have texted, called, emailed or chatted with, the latest first. Choose a person to see it all on one timeline, including groups they are in, with a tab for each channel. Your messages are on the right, and everyone else's on the left. People are linked by phone number or email address, and an unknown number can be linked by hand. Choose which contact is you under **Settings > Profile**. **Import texts & calls** reads XML backups from the Android app SMS Backup & Restore; what is already saved is skipped, and attachments are not kept. Email and chat have no import in the page yet; AI agents can add them.
 - **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn, iPhone, Android and Samsung exports, and their relationships. Related people who are not in your contacts are kept by name on the **Relationships** tab. Photos inside a vCard file are imported, and others can be added in bulk. To keep everything from a file that repeats people, choose **Add new details to them**. Export to CSV or vCard; photos and files are not exported.
 - **AI agents:** an MCP endpoint at `/mcp`.
 
@@ -65,7 +65,7 @@ In this repository, [.mcp.json](.mcp.json) already has two servers:
 
 | Tools | Token needed |
 | --- | --- |
-| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo`, `get_my_profile`, `list_conversations`, `get_conversation` | Read only |
+| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo`, `get_my_profile`, `list_conversations`, `get_conversation`, `get_timeline` | Read only |
 | `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `add_folder`, `move_to_folder`, `import_contacts`, `set_photo`, `set_my_profile`, `import_messages`, `link_conversation_party` | Read and change |
 
 - There is no tool to delete people.

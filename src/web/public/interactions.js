@@ -1,11 +1,13 @@
-// The Interaction tab: conversations by text, call, email and chat, with the people who took part.
+// The Interaction tab: each person on the left, and everything said with them, by text, call, email and
+// chat, on one timeline on the right.
 import { navButton, navItem } from './grid.js';
 import { openImport, onImported } from './message-import.js';
-import { CHANNELS, addressKey } from './messaging.js';
+import { CHANNELS, addressKey, personKey } from './messaging.js';
 import { href, navigate, route } from './router.js';
 import {
   api, attempt, avatar, byId, changed, h, icon, state, toast,
 } from './ui.js';
+
 const CHANNEL = {
   sms: { label: 'SMS', one: 'SMS', symbol: 'chat' },
   call: { label: 'Calls', one: 'Call', symbol: 'phone' },
@@ -15,12 +17,12 @@ const CHANNEL = {
 
 let conversations = null;
 let loading = null;
-// The conversation on screen, with its messages once they have arrived.
+// The timeline on screen, with its messages once they have arrived.
 let thread = null;
-// The party being linked to a contact.
+// The address being linked to a contact.
 let linking = null;
 let listTop = 0;
-// How far each thread is scrolled up from its latest message.
+// How far each timeline is scrolled up from its latest message.
 const fromBottom = new Map();
 
 /** What is shown next is read again. */
@@ -44,14 +46,14 @@ function loadList() {
   });
 }
 
-const threadPath = (id, channel, before = '') => `/conversations/${id}?${new URLSearchParams({ channel, before })}`;
+const timelinePath = (who, channel, before = '') => `/timeline?${new URLSearchParams({ who, channel, before })}`;
 
-function loadThread(id, channel) {
-  const key = `${id}|${channel}`;
+function loadThread(who, channel) {
+  const key = `${who}|${channel}`;
   if (thread?.key !== key) {
     const opened = thread = { key, data: null };
     linking = null;
-    api(threadPath(id, channel)).then((data) => { opened.data = data; }, (error) => { opened.error = error.message; })
+    api(timelinePath(who, channel)).then((data) => { opened.data = data; }, (error) => { opened.error = error.message; })
       .then(() => { if (thread === opened) changed(); });
   }
   return thread;
@@ -61,7 +63,6 @@ function loadThread(id, channel) {
 
 const contactOf = (party) => (party.contactId ? byId(party.contactId) : null);
 const nameOf = (party) => contactOf(party)?.name ?? party.name;
-const titleOf = (conversation) => conversation.parties.map(nameOf).join(', ');
 const faceOf = (party, extra) => avatar(contactOf(party) ?? { name: /^[+\d]/.test(party.name) ? '#' : party.name }, extra);
 
 const time = (at) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -83,32 +84,53 @@ function callName({ status, direction }) {
 }
 const lasted = (seconds) => (seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min ${seconds % 60} sec`);
 
-/** The channel to preview: the one shown, or else the latest. */
-const latestOf = (conversation, channel) => (channel ? [channel, conversation.channels[channel]]
-  : Object.entries(conversation.channels).sort((a, b) => b[1].at.localeCompare(a[1].at))[0]);
+/* The list of people */
 
-/* The list of conversations */
-
-function listItem(conversation, channel, current, url) {
-  const [kind, last] = latestOf(conversation, channel);
-  const preview = kind === 'call' ? callName(last) : `${last.direction === 'out' ? 'You: ' : ''}${last.text}`;
-  return h('li', {},
-    h('a', { href: url, 'data-nav': true, 'aria-current': current ? 'true' : false },
-      faceOf(conversation.parties[0]),
-      h('span', { class: 'lines' },
-        h('span', { class: 'line' }, h('strong', { class: 'clip' }, titleOf(conversation)), h('small', {}, shortDate(last.at))),
-        h('span', { class: `line preview ${last.status === 'missed' ? 'missed' : ''}` },
-          icon(CHANNEL[kind].symbol), h('small', { class: 'clip' }, preview)))));
+/** One entry for each person, from the conversations they are in, the latest first. */
+function peopleOf(list) {
+  const people = new Map();
+  for (const conversation of list) {
+    for (const party of conversation.parties) {
+      const who = personKey(party);
+      const person = people.get(who)
+        ?? { who, party, addresses: new Set(), conversations: new Set(), counts: {}, latest: null };
+      people.set(who, person);
+      person.addresses.add(party.address);
+      // Two numbers of one person can both be in a group.
+      if (person.conversations.has(conversation)) continue;
+      person.conversations.add(conversation);
+      for (const [kind, last] of Object.entries(conversation.channels)) {
+        person.counts[kind] = (person.counts[kind] ?? 0) + last.count;
+        if (!person.latest || last.at > person.latest.at) {
+          person.latest = { ...last, kind, group: conversation.parties.length > 1 };
+        }
+      }
+    }
+  }
+  return [...people.values()].sort((a, b) => b.latest.at.localeCompare(a.latest.at));
 }
 
-/* One conversation */
+const previewOf = ({ kind, direction, text, status, group }) => `${group ? 'Group · ' : ''}${
+  kind === 'call' ? callName({ status, direction }) : `${direction === 'out' ? 'You: ' : ''}${text}`}`;
+
+function listItem(person, current, url) {
+  const { latest } = person;
+  return h('li', {},
+    h('a', { href: url, 'data-nav': true, 'aria-current': current ? 'true' : false },
+      faceOf(person.party),
+      h('span', { class: 'lines' },
+        h('span', { class: 'line' }, h('strong', { class: 'clip' }, nameOf(person.party)), h('small', {}, shortDate(latest.at))),
+        h('span', { class: `line preview ${latest.status === 'missed' ? 'missed' : ''}` },
+          icon(CHANNEL[latest.kind].symbol), h('small', { class: 'clip' }, previewOf(latest))))));
+}
+
+/* One person's timeline */
 
 /** The messages and calls, as bubbles: the user's on the right, everyone else's on the left. */
-function bubbles(data, channel) {
+function bubbles(data, who, channel) {
   const me = byId(state.setup.me);
-  const group = data.parties.length > 1;
-  const byKey = new Map(data.parties.map((p) => [p.key, p]));
-  const mixed = !channel && Object.keys(data.channels).length > 1;
+  const byConversation = new Map(data.conversations.map((c) => [c.id, c]));
+  const mixed = !channel && new Set(data.messages.map((m) => m.channel)).size > 1;
   const items = [];
   let day = '';
   let speaker = '';
@@ -118,12 +140,15 @@ function bubbles(data, channel) {
       speaker = '';
       items.push(h('li', { class: 'day' }, h('span', {}, day)));
     }
+    const conversation = byConversation.get(m.conversationId);
+    const group = conversation.parties.length > 1;
     const mine = m.direction === 'out';
-    const sender = mine ? null : (m.from && byKey.get(addressKey(m.from))) || data.parties[0];
-    const who = mine ? 'me' : sender.key;
+    const sender = mine ? null
+      : (m.from && conversation.parties.find((p) => p.key === addressKey(m.from))) || conversation.parties[0];
+    const said = `${conversation.id}|${mine ? 'me' : sender.key}`;
     // A picture starts each run of messages from one person.
-    const first = who !== speaker;
-    speaker = who;
+    const first = said !== speaker;
+    speaker = said;
     const face = !first ? h('span', { class: 'avatar blank' })
       : mine ? avatar(me ?? { name: 'Me' }, 'small') : faceOf(sender, 'small');
     const meta = h('small', { class: 'meta' },
@@ -137,15 +162,19 @@ function bubbles(data, channel) {
     items.push(h('li', { class: `message ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''}` },
       face,
       h('div', { class: 'stack' },
-        group && !mine && first ? h('small', { class: 'sender' }, nameOf(sender)) : null,
+        group && first ? h('small', { class: 'sender' },
+          mine ? null : `${nameOf(sender)} · `,
+          `Group with ${conversation.parties.filter((p) => personKey(p) !== who).map(nameOf).join(', ')}`) : null,
         content, meta)));
   }
   return items;
 }
 
-function linkForm(conversation, party) {
+/** Gives an address that matched nobody to a contact, in every conversation it is in. */
+function linkForm(unknown, url) {
   const input = h('input', {
-    list: 'person-names', placeholder: `Who is ${party.address}?`, 'aria-label': 'Contact', required: true, 'data-focus': 'link',
+    list: 'person-names', placeholder: `Who is ${unknown.party.address}?`, 'aria-label': 'Contact', required: true,
+    'data-focus': 'link',
   });
   return h('form', {
     class: 'inline-form link-form', autocomplete: 'off',
@@ -154,10 +183,12 @@ function linkForm(conversation, party) {
       const wanted = input.value.trim().toLowerCase();
       const person = state.contacts.find((c) => c.name.toLowerCase() === wanted);
       if (!person) throw new Error('Choose a name from the list.');
-      await api(`/conversations/${conversation.id}/link`, { method: 'PUT', body: { key: party.key, contactId: person.id } });
+      for (const { id } of unknown.conversations) {
+        await api(`/conversations/${id}/link`, { method: 'PUT', body: { key: unknown.who, contactId: person.id } });
+      }
       linking = null;
       forgetConversations();
-      changed();
+      navigate(url({ who: person.id }), { replace: true });
       toast('Linked.');
     }),
   }, input,
@@ -165,47 +196,64 @@ function linkForm(conversation, party) {
   h('button', { type: 'button', onclick: () => { linking = null; changed(); } }, 'Cancel'));
 }
 
-function threadHeader(data, back) {
+/** All of one person's channels, each on a tab of its own. */
+function channelTabs(person, channel, url) {
+  const tab = (kind, label, count) => h('a', {
+    href: url({ who: person.who, channel: kind }), 'data-open': true, 'aria-current': channel === kind ? 'page' : false,
+  }, label, h('span', { class: 'count' }, String(count)));
+  return h('nav', { class: 'subtabs', 'aria-label': 'Channels' },
+    tab('', 'All', Object.values(person.counts).reduce((sum, count) => sum + count, 0)),
+    CHANNELS.filter((kind) => person.counts[kind]).map((kind) => tab(kind, CHANNEL[kind].label, person.counts[kind])));
+}
+
+function threadHeader(person, channel, url) {
   const me = byId(state.setup.me);
-  const party = data.parties.find((p) => p.key === linking);
-  const single = data.parties.length === 1 ? data.parties[0] : null;
-  const number = single && !single.address.includes('@') && /\d{6}/.test(single.address.replace(/\D/g, ''))
-    ? single.address.replace(/[^\d+]/g, '') : '';
+  const contact = contactOf(person.party);
+  const name = nameOf(person.party);
+  const back = url({});
+  const addresses = [...person.addresses];
+  const dialled = addresses.find((a) => !a.includes('@') && !/[a-z]/i.test(a) && a.replace(/\D/g, '').length >= 6);
+  // Groups belong to others too, so they are not deleted with one person's history.
+  const own = [...person.conversations].filter((c) => c.parties.length === 1);
   return h('header', {},
     h('a', { href: back, 'data-nav': true, class: 'button icon back', 'aria-label': 'Back to the list' }, icon('back')),
-    h('div', { class: 'faces' }, data.parties.slice(0, 3).map((p) => faceOf(p))),
+    faceOf(person.party),
     h('div', { class: 'lines' },
-      h('h2', {}, data.parties.map((p, i) => [
-        i ? ', ' : null,
-        contactOf(p) ? h('a', { href: href('people', { view: 'all', id: p.contactId }), 'data-nav': true }, nameOf(p)) : nameOf(p),
-      ])),
-      h('small', {}, data.parties.map((p) => p.address).join(', '), me ? ` · You are ${me.name}` : null),
-      data.parties.filter((p) => !contactOf(p)).map((p) => h('small', {}, `${p.address} is not linked to a contact. `,
-        h('button', { type: 'button', class: 'link', onclick: () => { linking = p.key; changed(); } }, 'Link')))),
-    number ? h('a', { href: `tel:${number}`, class: 'button icon', title: 'Call', 'aria-label': 'Call' }, icon('phone')) : null,
-    h('button', {
-      type: 'button', class: 'icon', title: 'Delete conversation', 'aria-label': 'Delete conversation',
+      h('h2', {}, contact ? h('a', { href: href('people', { view: 'all', id: contact.id }), 'data-nav': true }, name) : name),
+      h('small', {}, addresses.join(', '), me ? ` · You are ${me.name}` : null),
+      contact ? null : h('small', {}, 'Not in your contacts. ',
+        h('button', { type: 'button', class: 'link', onclick: () => { linking = person.who; changed(); } }, 'Link'))),
+    dialled ? h('a', {
+      href: `tel:${dialled.replace(/[^\d+]/g, '')}`, class: 'button icon', title: 'Call', 'aria-label': 'Call',
+    }, icon('phone')) : null,
+    own.length ? h('button', {
+      type: 'button', class: 'icon', title: 'Delete history', 'aria-label': 'Delete history',
       onclick: attempt(async () => {
-        if (!confirm(`Delete the conversation with ${titleOf(data)}, on every channel?`)) return;
-        await api(`/conversations/${data.id}`, { method: 'DELETE' });
+        if (!confirm(`Delete your history with ${name} on every channel? Group conversations are kept.`)) return;
+        for (const conversation of own) await api(`/conversations/${conversation.id}`, { method: 'DELETE' });
         forgetConversations();
         navigate(back, { replace: true });
         toast('Deleted.');
       }),
-    }, icon('trash')),
-    party ? linkForm(data, party) : null);
+    }, icon('trash')) : null,
+    !contact && linking === person.who ? linkForm(person, url) : null,    channelTabs(person, channel, url));
 }
 
-function threadPane(id, channel, back) {
-  if (!id) return h('section', { class: 'thread' }, h('p', { class: 'empty' }, 'Choose a conversation.'));
-  const opened = loadThread(id, channel);
+function threadPane(person, who, channel, url) {
+  const pane = (...children) => h('section', { class: 'thread' }, children);
+  if (!who) return pane(h('p', { class: 'empty' }, 'Choose a person.'));
+  if (!person) {
+    const name = byId(who)?.name ?? 'this person';
+    return pane(h('p', { class: 'empty' }, conversations ? `No conversations with ${name} yet.` : 'Loading…'));
+  }
+  const opened = loadThread(who, channel);
   const { data } = opened;
-  if (!data) return h('section', { class: 'thread' }, h('p', { class: 'empty' }, opened.error ?? 'Loading…'));
+  if (!data) return pane(threadHeader(person, channel, url), h('p', { class: 'empty' }, opened.error ?? 'Loading…'));
 
   const earlier = data.before ? h('li', { class: 'day' }, h('button', {
     type: 'button',
     onclick: attempt(async () => {
-      const more = await api(threadPath(id, channel, data.before));
+      const more = await api(timelinePath(who, channel, data.before));
       data.messages = [...more.messages, ...data.messages];
       data.before = more.before;
       changed();
@@ -214,61 +262,57 @@ function threadPane(id, channel, back) {
   const scroller = h('ol', {
     class: 'messages',
     onscroll: () => fromBottom.set(opened.key, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop),
-  }, earlier, bubbles(data, channel));
+  }, earlier, bubbles(data, who, channel));
   // Once it is on the page.
   queueMicrotask(() => { scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - (fromBottom.get(opened.key) ?? 0); });
-  return h('section', { class: 'thread' }, threadHeader(data, back), scroller);
+  return pane(threadHeader(person, channel, url), scroller);
 }
 
 export function interactionsPage(params) {
   const channel = CHANNELS.includes(params.get('channel')) ? params.get('channel') : '';
-  const person = params.get('person') ?? '';
-  const query = params.get('q') ?? '';
-  const url = (changes) => href('interactions', { channel, person, q: route().params.get('q'), ...changes });
+  const unlinked = params.get('show') === 'unlinked';
+  const words = (params.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const url = (changes) => href('interactions', { show: unlinked ? 'unlinked' : '', q: route().params.get('q'), ...changes });
   if (!conversations) loadList();
 
-  const all = (conversations ?? []).filter((c) => !person || c.parties.some((p) => p.contactId === person));
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = all.filter((c) => {
-    const text = [titleOf(c), ...c.parties.map((p) => p.address), ...Object.values(c.channels).map((last) => last.text)]
-      .join(' ').toLowerCase();
-    return (!channel || c.channels[channel]) && words.every((w) => text.includes(w));
+  const everyone = peopleOf(conversations ?? []);
+  const strangers = everyone.filter((p) => !contactOf(p.party));
+  const found = (unlinked ? strangers : everyone).filter((p) => {
+    const text = [nameOf(p.party), ...p.addresses, previewOf(p.latest)].join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
   });
-  const chosen = params.get('c') ?? '';
+  const chosen = params.get('who') ?? '';
   // A wide screen has room to show the latest one straight away.
-  const id = chosen || (matchMedia('(min-width: 761px)').matches ? found[0]?.id : '') || '';
+  const who = chosen || (matchMedia('(min-width: 761px)').matches ? found[0]?.who : '') || '';
 
   document.querySelector('#person-names').replaceChildren(...state.contacts.map((c) => h('option', { value: c.name })));
 
   const list = h('ul', { class: 'conversations', onscroll: () => { listTop = list.scrollTop; } },
-    found.map((c) => listItem(c, channel, c.id === id, url({ c: c.id }))));
+    found.map((p) => listItem(p, p.who === who, url({ who: p.who }))));
   queueMicrotask(() => { list.scrollTop = listTop; });
 
-  const content = conversations && !all.length
+  const content = conversations && !everyone.length && !chosen
     ? h('div', { class: 'empty' },
-      h('p', {}, person ? 'No conversations with this person yet.' : 'No conversations yet.'),
+      h('p', {}, 'No conversations yet.'),
       h('button', { type: 'button', class: 'primary', onclick: openImport }, 'Import texts and calls'))
     : h('div', { class: `messenger ${chosen ? 'open' : ''}` },
       h('div', { class: 'list-pane' },
         state.setup.me && byId(state.setup.me) ? null : h('p', { class: 'aside' }, 'Which contact is you? ',
           h('a', { href: href('settings', { tab: 'profile' }), 'data-nav': true }, 'Set your profile')),
-        conversations && !found.length ? h('p', { class: 'empty' }, channel && !words.length
-          ? `No ${CHANNEL[channel].label.toLowerCase()} yet.` : 'Nothing matches.') : null,
+        conversations && !found.length ? h('p', { class: 'empty' }, 'Nobody matches.') : null,
         conversations ? list : h('p', { class: 'empty' }, 'Loading…')),
-      threadPane(found.length ? id : '', channel, url({ c: '' })));
+      threadPane(everyone.find((p) => p.who === who), who, channel, url));
 
-  const who = person ? byId(person)?.name : '';
   return {
-    title: who ? `Interaction · ${who}` : 'Interaction',
+    title: 'Interaction',
     count: conversations ? found.length : null,
     search: 'Search name, number or latest message',
     sidebar: [h('ul', {},
-      navItem({ url: href('interactions', { person }), symbol: 'all', label: 'All', current: !channel, count: all.length }),
-      CHANNELS.map((kind) => navItem({
-        url: href('interactions', { channel: kind, person }), symbol: CHANNEL[kind].symbol, label: CHANNEL[kind].label,
-        current: channel === kind, count: all.filter((c) => c.channels[kind]).length,
+      navItem({ url: href('interactions'), symbol: 'people', label: 'Everyone', current: !unlinked, count: everyone.length }),
+      navItem({
+        url: href('interactions', { show: 'unlinked' }), symbol: 'name-only', label: 'Not in contacts', current: unlinked,
+        count: strangers.length,
       })),
-      person ? navItem({ url: href('interactions', { channel }), symbol: 'close', label: 'Show everyone' }) : null),
     h('ul', { class: 'sidebar-end' }, navButton('upload', 'Import texts & calls', openImport))],
     add: null,
     layout: null,

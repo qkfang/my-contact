@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ValidationError } from './contacts.js';
 import { HttpError } from './service.js';
-import { CHANNELS, CALL_STATUSES, addressKey, conversationKey } from '../public/messaging.js';
+import { CHANNELS, CALL_STATUSES, addressKey, conversationKey, personKey } from '../public/messaging.js';
 import { nameKey } from '../public/matching.js';
 
 export const MAX_BATCH = 1000;
@@ -60,8 +60,15 @@ function channelsOf(messages) {
   return channels;
 }
 
-const publicMessage = ({ id, channel, at, direction, from, body, subject, duration, status }) =>
-  ({ id, channel, at, direction, from, body, subject, ...(status && { duration, status }) });
+const publicMessage = ({ id, conversationId, channel, at, direction, from, body, subject, duration, status }) =>
+  ({ id, conversationId, channel, at, direction, from, body, subject, ...(status && { duration, status }) });
+
+/** The latest of the messages that are wanted, oldest first. `before` gives the earlier ones. */
+function page(messages, { channel, before, limit = 200 }) {
+  const wanted = messages.filter((m) => (!channel || m.channel === channel) && (!before || cursor(m) < before)).sort(byTime);
+  const shown = wanted.slice(-limit);
+  return { messages: shown.map(publicMessage), before: wanted.length > shown.length ? cursor(shown[0]) : null };
+}
 
 export function createMessaging({ store, people, organiser }) {
   /** Finds the contact for a party: the one linked by hand, or else by phone number or email address. */
@@ -170,17 +177,18 @@ export function createMessaging({ store, people, organiser }) {
         .slice(0, limit);
     },
 
-    /** One conversation with its latest messages, oldest first. `before` gives the earlier ones. */
-    async get(ownerId, id, { channel, before, limit = 200 } = {}) {
+    /** One conversation with its latest messages. */
+    async get(ownerId, id, options = {}) {
       const conversation = await record(ownerId, id);
       const [all, { view }] = await Promise.all([store.list(ownerId, { conversationId: id }), linker(ownerId)]);
-      const wanted = all.filter((m) => (!channel || m.channel === channel) && (!before || cursor(m) < before)).sort(byTime);
-      const shown = wanted.slice(-limit);
-      return {
-        ...view(conversation),
-        messages: shown.map(publicMessage),
-        before: wanted.length > shown.length ? cursor(shown[0]) : null,
-      };
+      return { ...view(conversation), ...page(all, options) };
+    },
+
+    /** Everything with one person: their own conversations and the groups they are in. */
+    async timeline(ownerId, who, options = {}) {
+      const conversations = (await this.list(ownerId)).filter((c) => c.parties.some((p) => personKey(p) === who));
+      const messages = await Promise.all(conversations.map((c) => store.list(ownerId, { conversationId: c.id })));
+      return { conversations, ...page(messages.flat(), options) };
     },
 
     /** Links a party to a contact by hand. A blank contact goes back to matching by address. */

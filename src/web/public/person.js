@@ -127,7 +127,7 @@ function renderHeader() {
         h('a', { href: `sms:${person.phones[0].value.replace(/[^\d+]/g, '')}` }, 'Message'));
     }
     if (person.emails[0]) actions.push(h('a', { href: `mailto:${person.emails[0].value}` }, 'Email'));
-    actions.push(h('a', { href: href('interactions', { person: person.id }), 'data-nav': true }, 'Interaction'));
+    actions.push(h('a', { href: href('interactions', { who: person.id }), 'data-nav': true }, 'Interaction'));
     if (state.setup.me === person.id) actions.push(h('span', { class: 'badge' }, 'This is you'));
     for (const link of person.links.slice(0, 4)) {
       const url = /^https?:\/\//i.test(link) ? link : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(link) ? `https://${link}` : null;

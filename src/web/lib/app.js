@@ -172,9 +172,9 @@ export function createApp({
   api.post('/conversations/import', async (request, response) => {
     response.json(await messaging.import(request.user.id, request.body?.messages));
   });
-  api.get('/conversations/:id', async (request, response) => {
-    const { channel, before } = request.query;
-    response.json(await messaging.get(request.user.id, request.params.id, {
+  api.get('/timeline', async (request, response) => {
+    const { who, channel, before } = request.query;
+    response.json(await messaging.timeline(request.user.id, String(who ?? ''), {
       channel: String(channel ?? ''), before: String(before ?? ''),
     }));
   });

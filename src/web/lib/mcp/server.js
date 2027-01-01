@@ -205,6 +205,13 @@ export function mcpServer({ service, messaging, ownerId, canWrite, log = console
     limit: z.number().int().min(1).max(500).optional(),
   }, ({ id, ...options }) => messaging.get(ownerId, id, { limit: 100, ...options }));
 
+  tool('get_timeline', 'Everything with one person on every channel, groups included, oldest first.', {
+    contactId: z.string(),
+    channel: z.enum(CHANNELS).optional(),
+    before: z.string().optional().describe('The "before" of an earlier answer, for older messages'),
+    limit: z.number().int().min(1).max(500).optional(),
+  }, ({ contactId, ...options }) => messaging.timeline(ownerId, contactId, { limit: 100, ...options }));
+
   tool('identify_people_in_photo', 'Say who is in a photo, by comparing faces with saved contacts. '
     + 'Faces are listed left to right. A "possible" match may be wrong, so say how sure you are.', {
     imageBase64: z.string().describe('JPEG, PNG or WebP, base64 encoded'),

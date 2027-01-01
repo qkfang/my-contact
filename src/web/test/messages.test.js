@@ -65,8 +65,11 @@ test('messages are grouped by who took part, linked to contacts, and saved once'
   const withBo = list[1];
   assert.deepEqual([withBo.channels.sms.count, withBo.channels.call.count], [3, 1]);
 
-  const first = (await call(`/api/conversations/${withBo.id}?channel=sms`)).body;
-  assert.deepEqual(first.messages.map((m) => m.body), ['Hi & bye 😂 a > b', 'He said "yes"', 'Group']);
+  const timeline = async (who, query = '') => (await call(`/api/timeline?who=${who}${query}`)).body;
+  // Bo's own conversation, and the group Bo is in.
+  const first = await timeline(bo, '&channel=sms');
+  assert.deepEqual(first.messages.map((m) => m.body), ['Hi & bye 😂 a > b', 'He said "yes"', '[Attachment]', 'Group']);
+  assert.equal(first.conversations.length, 2);
 
   const unknown = list[3];
   const link = (contactId) => call(`/api/conversations/${unknown.id}/link`, {
@@ -75,10 +78,10 @@ test('messages are grouped by who took part, linked to contacts, and saved once'
   assert.equal((await link('gone')).status, 404);
   assert.equal((await link(bo)).body.parties[0].name, 'Bo');
   await send(messages);
-  assert.equal((await call(`/api/conversations/${unknown.id}`)).body.parties[0].contactId, bo);
+  assert.equal((await timeline(bo)).conversations.length, 3);
 
   assert.equal((await call(`/api/conversations/${unknown.id}`, { method: 'DELETE' })).status, 204);
-  assert.equal((await call(`/api/conversations/${unknown.id}`)).status, 404);
+  assert.equal((await timeline(bo)).conversations.length, 2);
   assert.equal((await send([{ channel: 'post', at: 1, direction: 'in', parties: [{ address: '1' }] }])).status, 400);
 });
 
