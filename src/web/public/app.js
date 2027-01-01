@@ -1,4 +1,5 @@
 // The shell: the tabs at the top, the navigation panel, the header, and what is shared between tabs.
+import { adminPage, forgetBackups } from './admin.js';
 import { duplicatesPage } from './duplicates.js';
 import { failed, readyForBulk, saving, setLayout, setSort, settled } from './grid.js';
 import { forgetConversations, interactionsPage } from './interactions.js';
@@ -24,6 +25,8 @@ function build() {
   if (name === 'interactions') return interactionsPage(params);
   // Read again on the next visit, as contacts may have changed.
   forgetConversations();
+  if (name === 'admin') return adminPage();
+  forgetBackups();
   if (name === 'settings') return settingsPage(params);
   if (name === 'duplicates') return duplicatesPage(params, { limit });
   return peoplePage(params, { selected, limit, render });

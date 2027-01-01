@@ -111,10 +111,15 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
   };
 
   const files = {
-    async put(key, buffer, contentType) {
+    /** Saves a Buffer, or a stream such as a backup. */
+    async put(key, data, contentType) {
       const blobs = await containerOf(key);
       if (!blobs) throw new Error('The user is not registered.');
-      await blobs.getBlockBlobClient(key).uploadData(buffer, { blobHTTPHeaders: { blobContentType: contentType } });
+      const blob = blobs.getBlockBlobClient(key);
+      const options = { blobHTTPHeaders: { blobContentType: contentType } };
+      // A stream is sent a block at a time, and the blob is only made once the stream has ended.
+      if (Buffer.isBuffer(data)) await blob.uploadData(data, options);
+      else await blob.uploadStream(data, undefined, undefined, options);
     },
     async open(key) {
       const blobs = await containerOf(key);
@@ -129,6 +134,14 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
     },
     async remove(key) {
       await (await containerOf(key))?.getBlobClient(key).deleteIfExists({ deleteSnapshots: 'include' });
+    },
+    /** The keys that start with `prefix`, and their sizes. */
+    async list(prefix) {
+      const blobs = await containerOf(prefix);
+      const found = [];
+      if (!blobs) return found;
+      for await (const blob of blobs.listBlobsFlat({ prefix })) found.push({ key: blob.name, size: blob.properties.contentLength });
+      return found;
     },
     async ping() {
       await blobService.listContainers().byPage({ maxPageSize: 1 }).next();

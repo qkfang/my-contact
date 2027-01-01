@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import multer from 'multer';
 import { authentication } from './auth.js';
+import { createBackups } from './backups.js';
 import { ValidationError, details, summary } from './contacts.js';
 import { toCsv, toVcard } from './export.js';
 import { ImageError } from './faces/engine.js';
@@ -25,6 +26,7 @@ export function createApp({
   const organiser = createOrganiser({ contacts, setup });
   const service = createService({ contacts, files, faces, organiser, log });
   const messaging = createMessaging({ store: messages, people: service.list, organiser });
+  const backups = createBackups({ contacts, setup, messages, files });
   // Never in Azure, where anyone can reach /mcp.
   const tokens = createTokens(tokenStore, env.WEBSITE_SITE_NAME ? undefined : {
     token: env.MYCT_LOCAL_MCP_TOKEN,
@@ -90,7 +92,7 @@ export function createApp({
   const pages = path.join(import.meta.dirname, '..', 'public');
   app.use(express.static(pages));
   // Each tab has its own address. The script shows what it names.
-  app.get(['/people', '/interactions', '/duplicates', '/settings'], (request, response) => {
+  app.get(['/people', '/interactions', '/duplicates', '/settings', '/admin'], (request, response) => {
     response.sendFile('index.html', { root: pages });
   });
 
@@ -284,6 +286,23 @@ export function createApp({
       response.set('Content-Type', type).send(format(all));
     });
   }
+
+  api.get('/backups', async (request, response) => {
+    response.json(await backups.list(request.user.id));
+  });
+  api.post('/backups', async (request, response) => {
+    response.status(201).json(await backups.create(request.user.id));
+  });
+  api.get('/backups/:id', async (request, response) => {
+    const backup = await backups.open(request.user.id, request.params.id);
+    response.attachment(backup.name);
+    response.set({ 'Content-Type': 'application/zip', 'Content-Length': backup.length });
+    await pipeline(backup.stream, response);
+  });
+  api.delete('/backups/:id', async (request, response) => {
+    await backups.remove(request.user.id, request.params.id);
+    response.status(204).end();
+  });
 
   api.get('/tokens', async (request, response) => {
     response.json(await tokens.list(request.user.id));

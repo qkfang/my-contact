@@ -16,6 +16,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 - **Activity:** log calls, messages, visits, gifts and notes.
 - **Interaction:** everyone you have texted, called, emailed or chatted with, the latest first. Choose a person to see it all on one timeline, including groups they are in, with a tab for each channel. Your messages are on the right, and everyone else's on the left. People are linked by phone number or email address, and an unknown number can be linked by hand. Choose which contact is you under **Settings > Profile**. **Import texts & calls** reads XML backups from the Android app SMS Backup & Restore; what is already saved is skipped, and attachments are not kept. Email and chat have no import in the page yet; AI agents can add them.
 - **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn, iPhone, Android and Samsung exports, and their relationships. Related people who are not in your contacts are kept by name on the **Relationships** tab. Photos inside a vCard file are imported, and others can be added in bulk. To keep everything from a file that repeats people, choose **Add new details to them**. Export to CSV or vCard; photos and files are not exported.
+- **Admin:** **Back up now** saves your people, including those in Trash, with their relationships, activity, photos and files, and your categories, folders, profile and conversations, as one ZIP file in the app's storage. Download a backup to keep a copy elsewhere, or delete it. Up to 10 are kept. Face descriptions and AI agent tokens are left out, and there is no restore in the page yet.
 - **AI agents:** an MCP endpoint at `/mcp`.
 
 ## Where data is kept
@@ -28,6 +29,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 | Categories, folders and your profile | Cosmos DB, container `{code}-setup` |
 | Conversations and their messages | Cosmos DB, container `{code}-messages` |
 | Photos and files | Blob Storage (`stgmct`, container `{code}-files`) |
+| Backups, as ZIP files | Blob Storage, container `{code}-files`, beside the photos and files |
 
 The app does no encryption of its own; Azure encrypts both stores at rest. Storage and Cosmos DB have account keys switched off, the web app signs in to them with a managed identity, and they accept traffic only from the web app and the person who last ran `deploy.ps1`, who can read everyone's data there. Deleted files can be recovered for 30 days, and Cosmos DB can be restored to any point in the last 7 days.
 

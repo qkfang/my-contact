@@ -1,5 +1,5 @@
 // The address names the tab, the view, the search and the open item, so that reloading and links work.
-const PAGES = ['people', 'interactions', 'duplicates', 'settings'];
+const PAGES = ['people', 'interactions', 'duplicates', 'settings', 'admin'];
 let listener = () => {};
 
 export const onRoute = (render) => { listener = render; };

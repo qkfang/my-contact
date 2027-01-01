@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { buffer as readAll } from 'node:stream/consumers';
 
 /** Keeps data in a folder, for development and tests. Without a folder, in memory only. */
 export async function localStores(folder) {
@@ -9,16 +10,29 @@ export async function localStores(folder) {
   const fileFolder = folder && path.join(folder, 'files');
   if (folder) await mkdir(fileFolder, { recursive: true });
 
-  const filePath = (key) => path.join(fileFolder, key.replace(/[^a-zA-Z0-9-]/g, '_'));
+  const flat = (key) => key.replace(/[^a-zA-Z0-9-]/g, '_');
+  const filePath = (key) => path.join(fileFolder, flat(key));
   const [contacts, tokens, setup, messages] = await Promise.all(
     ['contacts.json', 'tokens.json', 'setup.json', 'messages.json']
       .map((name) => collection(folder && path.join(folder, name))),
   );
 
   const files = {
-    async put(key, buffer) {
-      if (folder) await writeFile(filePath(key), buffer);
-      else memory.set(key, buffer);
+    /** Saves a Buffer, or a stream such as a backup. */
+    async put(key, data) {
+      if (!folder) {
+        memory.set(key, Buffer.isBuffer(data) ? data : await readAll(data));
+        return;
+      }
+      // Written under another name first, so that a stream that fails leaves nothing behind.
+      const partial = `${filePath(key)}.tmp`;
+      try {
+        await writeFile(partial, data);
+        await rename(partial, filePath(key));
+      } catch (error) {
+        await rm(partial, { force: true });
+        throw error;
+      }
     },
     async open(key) {
       if (!folder) {
@@ -36,6 +50,19 @@ export async function localStores(folder) {
     async remove(key) {
       if (folder) await rm(filePath(key), { force: true });
       else memory.delete(key);
+    },
+    /** The keys that start with `prefix`, and their sizes. */
+    async list(prefix) {
+      if (!folder) return [...memory].filter(([key]) => key.startsWith(prefix)).map(([key, buffer]) => ({ key, size: buffer.length }));
+      const start = flat(prefix);
+      const found = [];
+      for (const name of await readdir(fileFolder)) {
+        const rest = name.slice(start.length);
+        // Names are flattened on disk, so only an ending of letters, digits and hyphens is known to be as it was.
+        if (!name.startsWith(start) || !/^[a-zA-Z0-9-]+$/.test(rest)) continue;
+        found.push({ key: prefix + rest, size: (await stat(path.join(fileFolder, name))).size });
+      }
+      return found;
     },
     async ping() {},
   };
