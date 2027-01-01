@@ -14,9 +14,10 @@ A personal relationship manager for the people around you, written in Node.js. I
 - **Photos:** a person's photo teaches their face. Choose **Who's in a photo?** to name everyone in another picture, correct mistakes, and log that you met, keeping the photo with each person.
 - **Files:** attach documents to a person (25 MB each).
 - **Activity:** log calls, messages, visits, gifts and notes.
+- **Log:** a person's **Log** tab lists every change to them, the latest first: when, who (the signed-in user, or the name of an AI agent's token), and each changed field with its old and new value. Changes made in the page and by AI agents are both logged, including bulk changes, merges, imports and relationship links. A save that changes nothing is not logged. Changes made before the log existed are not in it. Deleting a person permanently deletes their log.
 - **Interaction:** everyone you have texted, called, emailed or chatted with, the latest first. Choose a person to see it all on one timeline, including groups they are in, with a tab for each channel. Your messages are on the right, and everyone else's on the left. People are linked by phone number or email address, and an unknown number can be linked by hand. Choose which contact is you under **Settings > Profile**. **Import texts & calls** reads XML backups from the Android app SMS Backup & Restore; what is already saved is skipped, and attachments are not kept. Email and chat have no import in the page yet; AI agents can add them. A person's **Interaction** tab lists the same for that one person, and **Open in Interaction** shows their timeline. In People, a small **2w**, **1m**, **6m** or **1y** on someone's picture means you were in touch within the last 2 weeks, month, 6 months or year, by a message, a call or an entry on their Activity tab; hover over it for the date.
 - **Import and export:** CSV, Excel (`.xlsx`) and vCard, including Google Contacts, Outlook, LinkedIn, iPhone, Android and Samsung exports, and their relationships. Related people who are not in your contacts are kept by name on the **Relationships** tab. Photos inside a vCard file are imported, and others can be added in bulk. To keep everything from a file that repeats people, choose **Add new details to them**. Export to CSV or vCard; photos and files are not exported.
-- **Admin:** **Back up now** saves your people, including those in Trash, with their relationships, activity, photos and files, and your categories, folders, profile and conversations, as one ZIP file in the app's storage. Download a backup to keep a copy elsewhere, or delete it. Up to 10 are kept. Face descriptions and AI agent tokens are left out, and there is no restore in the page yet.
+- **Admin:** **Back up now** saves your people, including those in Trash, with their relationships, activity, change logs, photos and files, and your categories, folders, profile and conversations, as one ZIP file in the app's storage. Download a backup to keep a copy elsewhere, or delete it. Up to 10 are kept. Face descriptions and AI agent tokens are left out, and there is no restore in the page yet.
 - **AI agents:** an MCP endpoint at `/mcp`.
 
 ## Where data is kept
@@ -28,6 +29,7 @@ A personal relationship manager for the people around you, written in Node.js. I
 | AI access token hashes | Cosmos DB, container `{code}-tokens` |
 | Categories, folders and your profile | Cosmos DB, container `{code}-setup` |
 | Conversations and their messages | Cosmos DB, container `{code}-messages` |
+| Change logs of people | Cosmos DB, container `{code}-audit` |
 | Photos and files | Blob Storage (`stgmct`, container `{code}-files`) |
 | Backups, as ZIP files | Blob Storage, container `{code}-files`, beside the photos and files |
 
@@ -67,7 +69,7 @@ In this repository, [.mcp.json](.mcp.json) already has two servers:
 
 | Tools | Token needed |
 | --- | --- |
-| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo`, `get_my_profile`, `list_conversations`, `get_conversation`, `get_timeline` | Read only |
+| `search_people`, `get_person`, `find_related`, `how_connected`, `list_reminders`, `list_folders`, `identify_people_in_photo`, `get_my_profile`, `list_conversations`, `get_conversation`, `get_timeline`, `get_change_log` | Read only |
 | `add_person`, `update_person`, `log_interaction`, `set_relationship`, `remove_relationship`, `add_folder`, `move_to_folder`, `import_contacts`, `set_photo`, `set_my_profile`, `import_messages`, `link_conversation_party` | Read and change |
 
 - There is no tool to delete people.

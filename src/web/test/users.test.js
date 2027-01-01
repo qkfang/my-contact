@@ -62,7 +62,7 @@ test('someone registered earlier gets the containers added since', async () => {
   assert.equal((await users.find('old')).messagesContainer, undefined);
   assert.equal((await users.register('old')).messagesContainer, 'abc123-messages');
   await users.register('old');
-  assert.deepEqual([added, fake.setUps], [['abc123-messages'], []]);
+  assert.deepEqual([added, fake.setUps], [['abc123-messages', 'abc123-audit'], []]);
 });
 
 test('signing in registers a user, and an access token does not', async (t) => {

@@ -12,8 +12,8 @@ export async function localStores(folder) {
 
   const flat = (key) => key.replace(/[^a-zA-Z0-9-]/g, '_');
   const filePath = (key) => path.join(fileFolder, flat(key));
-  const [contacts, tokens, setup, messages] = await Promise.all(
-    ['contacts.json', 'tokens.json', 'setup.json', 'messages.json']
+  const [contacts, tokens, setup, messages, audit] = await Promise.all(
+    ['contacts.json', 'tokens.json', 'setup.json', 'messages.json', 'audit.json']
       .map((name) => collection(folder && path.join(folder, name))),
   );
 
@@ -67,7 +67,7 @@ export async function localStores(folder) {
     async ping() {},
   };
 
-  return { contacts, tokens, setup, messages, files };
+  return { contacts, tokens, setup, messages, audit, files };
 }
 
 /** Records that each belong to one owner, saved to a JSON file when a path is given. */

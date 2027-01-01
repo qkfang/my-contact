@@ -81,7 +81,7 @@ const addInteractionTo = (record, entry) => {
 };
 
 /** Everything that can be done with one user's people, for both the web page and MCP. */
-export function createService({ contacts, files, faces, organiser, log = console }) {
+export function createService({ contacts, files, faces, organiser, audit, log = console }) {
   const removeBlobs = (keys) => pool(keys, (key) =>
     files.remove(key).catch((error) => log.error(`Could not delete the file ${key}.`, error)));
   const blobsOf = (record) => [...(record.files ?? []).map((f) => f.blob), record.photo?.blob].filter(Boolean);
@@ -183,6 +183,11 @@ export function createService({ contacts, files, faces, organiser, log = console
   return {
     list,
     get,
+    /** Who changed the person, and how, the latest first. */
+    history: async (ownerId, id) => {
+      await get(ownerId, id, { trashed: true });
+      return audit.history(ownerId, id);
+    },
     folders: async (ownerId) => (await organiser.setup(ownerId)).folders,
     addFolder: async (ownerId, input) => (await organiser.add(ownerId, 'folders', input)).folders.at(-1),
     /** Those in Trash, the latest first. */

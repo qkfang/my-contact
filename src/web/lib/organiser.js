@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { remember } from './audit.js';
 import { ValidationError } from './contacts.js';
 import { COLOURS, descendants } from '../public/organise.js';
 
@@ -120,6 +121,7 @@ export function createOrganiser({ contacts, setup }) {
       const result = await changeSetup(ownerId, (next) => {
         gone = next[kind(name)].find((i) => i.id === id);
         if (!gone) throw new NotFoundError('Not found.');
+        remember(id, gone.name);
         next[name] = next[name].filter((i) => i.id !== id);
         if (name === 'folders') {
           for (const folder of next.folders) if (folder.parentId === id) folder.parentId = gone.parentId;

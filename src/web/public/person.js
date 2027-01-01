@@ -20,6 +20,11 @@ let filled = null;
 let tab = 'details';
 // Whose interactions the tab holds, and in which version of them.
 let interactionsOf = '';
+// The same for the log.
+let logOf = '';
+
+const ACTIONS = { created: 'Added', updated: 'Changed', trashed: 'Moved to Trash', restored: 'Restored' };
+const SOURCES = { web: 'Web app', mcp: 'AI agent' };
 
 const ROWS = {
   phones: { type: 'tel', placeholder: 'Phone number', label: 'mobile' },
@@ -117,7 +122,41 @@ function showTab(name) {
   for (const button of $$('[role="tab"]', dialog)) button.setAttribute('aria-selected', String(button.dataset.tab === name));
   for (const panel of $$('[data-panel]', dialog)) panel.hidden = !panel.dataset.panel.split(' ').includes(name);
   renderInteractions();
+  renderLog();
 }
+
+const logValue = (tag, text) => (text ? h(tag, {}, text) : h('em', {}, 'empty'));
+
+/** Read when the tab is shown, and again once the person has changed. */
+const renderLog = attempt(async () => {
+  if (tab !== 'log' || !person) return;
+  const key = `${person.id}|${person.updatedAt}`;
+  if (key === logOf) return;
+  logOf = key;
+  const list = $('#change-log');
+  list.replaceChildren(h('li', { class: 'empty' }, 'Loading…'));
+  let entries;
+  try {
+    entries = await api(`/contacts/${person.id}/log`);
+  } catch (error) {
+    logOf = '';
+    list.replaceChildren();
+    throw error;
+  }
+  // Another person or version may have been asked for in the meantime.
+  if (key !== logOf) return;
+  list.replaceChildren(...entries.map((entry) => h('li', {},
+    h('div', { class: 'lines' },
+      h('strong', {}, `${ACTIONS[entry.action]} · ${new Date(entry.at).toLocaleString(undefined, {
+        dateStyle: 'medium', timeStyle: 'medium',
+      })}`),
+      h('small', {}, [entry.by, SOURCES[entry.source]].filter(Boolean).join(' · ')),
+      h('dl', { class: 'changes' }, entry.changes.map((change) => [
+        h('dt', {}, change.field),
+        h('dd', {}, logValue('del', change.from), ' → ', logValue('ins', change.to)),
+      ]))))));
+  if (!entries.length) list.append(h('li', { class: 'empty' }, 'No changes logged yet.'));
+});
 
 /** Read when the tab is shown, and again once the person has changed. */
 function renderInteractions() {
@@ -216,6 +255,7 @@ function renderExtras() {
     .reduce((sum, channel) => sum + channel.count, 0);
   $('[data-tab="interaction"]').textContent = said ? `Interaction (${said})` : 'Interaction';
   renderInteractions();
+  renderLog();
 
   $('#timeline').replaceChildren(...(person?.interactions ?? []).map((entry) => h('li', {},
     h('div', { class: 'lines' },
@@ -300,6 +340,7 @@ export async function openPerson(id, openTab = 'details') {
   person = id ? await api(`/contacts/${id}`) : null;
   // Messages may have arrived since the tab was last filled.
   interactionsOf = '';
+  logOf = '';
   renderHeader();
   fillForm();
   renderExtras();

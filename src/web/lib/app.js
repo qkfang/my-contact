@@ -2,6 +2,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import multer from 'multer';
+import { asActor, createAudit } from './audit.js';
 import { authentication } from './auth.js';
 import { createBackups } from './backups.js';
 import { ValidationError, details, summary } from './contacts.js';
@@ -19,14 +20,17 @@ export const MAX_FILE_SIZE = 25 * MB;
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function createApp({
-  contacts, tokens: tokenStore, files, setup, messages, users, faces, env = process.env, log = console,
+  contacts: store, tokens: tokenStore, files, setup, messages, audit: auditStore, users, faces,
+  env = process.env, log = console,
 }) {
   const app = express();
   const auth = authentication(env);
+  const audit = createAudit({ contacts: store, store: auditStore, setup, log });
+  const { contacts } = audit;
   const organiser = createOrganiser({ contacts, setup });
-  const service = createService({ contacts, files, faces, organiser, log });
+  const service = createService({ contacts, files, faces, organiser, audit, log });
   const messaging = createMessaging({ store: messages, people: service.list, organiser });
-  const backups = createBackups({ contacts, setup, messages, files });
+  const backups = createBackups({ contacts, setup, messages, audit: auditStore, files });
   // Never in Azure, where anyone can reach /mcp.
   const tokens = createTokens(tokenStore, env.WEBSITE_SITE_NAME ? undefined : {
     token: env.MYCT_LOCAL_MCP_TOKEN,
@@ -37,9 +41,12 @@ export function createApp({
     limits: { fields: 8, ...limits },
     defParamCharset: 'utf8',
   });
-  const attachments = upload({ fileSize: MAX_FILE_SIZE, files: 10 }).array('files');
-  const photoUpload = upload({ fileSize: 10 * MB, files: 1 }).single('photo');
-  const importUpload = upload({ fileSize: MAX_FILE_SIZE, files: 1 }).single('file');
+  const tracked = (request, response, next) =>
+    asActor({ by: request.user.name || request.user.id, source: 'web' }, next);
+  // Reading an upload loses track of who sent it, so that is noted again afterwards.
+  const attachments = [upload({ fileSize: MAX_FILE_SIZE, files: 10 }).array('files'), tracked];
+  const photoUpload = [upload({ fileSize: 10 * MB, files: 1 }).single('photo'), tracked];
+  const importUpload = [upload({ fileSize: MAX_FILE_SIZE, files: 1 }).single('file'), tracked];
 
   const send = async (response, key, headers) => {
     const blob = await service.openBlob(key);
@@ -68,7 +75,7 @@ export function createApp({
     if (Date.now() - health.time > 15000) {
       let ok = auth.ready;
       try {
-        await Promise.all([contacts.ping(), tokenStore.ping(), files.ping(), setup.ping(), messages.ping()]);
+        await Promise.all([contacts, tokenStore, files, setup, messages, auditStore].map((s) => s.ping()));
       } catch (error) {
         log.error('Health check failed.', error);
         ok = false;
@@ -105,6 +112,7 @@ export function createApp({
     next();
   });
   api.use(express.json({ limit: '1mb' }));
+  api.use(tracked);
 
   const person = (response, record, status = 200) => response.status(status).json(details(record));
 
@@ -139,6 +147,9 @@ export function createApp({
   });
   api.get('/contacts/:id', async (request, response) => {
     person(response, await service.get(request.user.id, request.params.id));
+  });
+  api.get('/contacts/:id/log', async (request, response) => {
+    response.json(await service.history(request.user.id, request.params.id));
   });
   api.put('/contacts/:id', async (request, response) => {
     person(response, await service.update(request.user.id, request.params.id, request.body));

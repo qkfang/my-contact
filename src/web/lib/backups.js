@@ -18,7 +18,7 @@ const newId = (time) => `${time.toISOString().replace(/\.\d+|[-:]/g, '')}-${rand
 const clean = ({ ownerId, faces, ...record }) =>
   Object.fromEntries(Object.entries(record).filter(([field]) => !field.startsWith('_')));
 
-export function createBackups({ contacts, setup, messages, files }) {
+export function createBackups({ contacts, setup, messages, audit, files }) {
   const folder = (ownerId) => `${ownerId}/backups/`;
   // Where a photo or file is in the ZIP file: its name in storage, without the owner.
   const pathOf = (ownerId, key) => `files/${key.startsWith(`${ownerId}/`) ? key.slice(ownerId.length + 1) : key}`;
@@ -39,8 +39,8 @@ export function createBackups({ contacts, setup, messages, files }) {
 
   /** Reads the records, then writes the ZIP file with one photo or file in memory at a time. */
   async function write(ownerId, key, time) {
-    const [people, settings, conversations] = await Promise.all([
-      contacts.list(ownerId), setup.get(ownerId, ownerId), messages.list(ownerId),
+    const [people, settings, conversations, changes] = await Promise.all([
+      contacts.list(ownerId), setup.get(ownerId, ownerId), messages.list(ownerId), audit.list(ownerId),
     ]);
     // The blob of a photo or file names its place in the ZIP file.
     const moved = (entry) => ({ ...entry, blob: pathOf(ownerId, entry.blob) });
@@ -52,6 +52,7 @@ export function createBackups({ contacts, setup, messages, files }) {
       people: people.map((p) => ({ ...clean(p), files: (p.files ?? []).map(moved), photo: p.photo && moved(p.photo) })),
       setup: choices,
       messages: conversations.map(clean),
+      log: changes.map(clean),
     };
     const blobs = new Set(people.flatMap((p) => [...(p.files ?? []), p.photo].filter(Boolean).map((entry) => entry.blob)));
 

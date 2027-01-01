@@ -57,4 +57,6 @@ flowchart LR
 | Face models run inside the app | Pictures stay in the app; Azure face identification is restricted |
 | Separate containers for each user | Keeps users' data apart |
 | No tool for agents to delete people | Limits the harm an agent can do (TBC) |
+| Changes are logged where people are stored (`lib/audit.js`) | Page, API and MCP changes cannot miss the log |
+| The log has its own container | Long histories do not grow or slow person records |
 | Same app runs locally on files | Development needs no Azure |

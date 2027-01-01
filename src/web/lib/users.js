@@ -5,7 +5,7 @@ const CODE_CHARACTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const newCode = () => Array.from({ length: 6 }, () => CODE_CHARACTERS[randomInt(CODE_CHARACTERS.length)]).join('');
 
 // Containers added after the first release. Those who registered earlier get them when next needed.
-const ADDED_CONTAINERS = { messagesContainer: 'messages' };
+const ADDED_CONTAINERS = { messagesContainer: 'messages', auditContainer: 'audit' };
 const addedNames = (code) => Object.fromEntries(
   Object.entries(ADDED_CONTAINERS).map(([key, suffix]) => [key, `${code}-${suffix}`]),
 );

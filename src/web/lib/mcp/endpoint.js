@@ -11,7 +11,8 @@ const MAX_BODY = 15 * 1024 * 1024;
 export function mcpEndpoint({ service, messaging, tokens, log = console }) {
   const handler = createMcpHandler(
     ({ authInfo }) => mcpServer({
-      service, messaging, ownerId: authInfo.extra.ownerId, canWrite: authInfo.scopes.includes('write'), log,
+      service, messaging, ownerId: authInfo.extra.ownerId, agent: authInfo.clientId,
+      canWrite: authInfo.scopes.includes('write'), log,
     }),
     { legacy: 'stateless', maxRequestBodySize: MAX_BODY, onerror: (error) => log.error('MCP request failed.', error) },
   );

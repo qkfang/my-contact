@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
+import { asActor } from '../audit.js';
 import { ValidationError, details, summary } from '../contacts.js';
 import { ImageError } from '../faces/engine.js';
 import { MAX_BATCH } from '../messages.js';
@@ -68,7 +69,7 @@ function image(data) {
 }
 
 /** An MCP server over one user's contacts. Read-only tokens get no tools that change anything. */
-export function mcpServer({ service, messaging, ownerId, canWrite, log = console }) {
+export function mcpServer({ service, messaging, ownerId, agent, canWrite, log = console }) {
   const server = new McpServer(
     { name: 'my-contact', version: '1.0.0' },
     {
@@ -86,7 +87,8 @@ export function mcpServer({ service, messaging, ownerId, canWrite, log = console
       annotations: { readOnlyHint: !write, destructiveHint: false, openWorldHint: false },
     }, async (args) => {
       try {
-        return { content: [{ type: 'text', text: JSON.stringify(await handler(args)) }] };
+        const result = await asActor({ by: agent, source: 'mcp' }, () => handler(args));
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
       } catch (error) {
         // Errors from the Azure SDKs stay in the server log, not in the agent's context.
         const expected = [ValidationError, HttpError, ImageError].some((type) => error instanceof type);
@@ -135,6 +137,14 @@ export function mcpServer({ service, messaging, ownerId, canWrite, log = console
 
   tool('get_person', 'Everything about one person, including related people and recent activity.', { id: z.string() },
     async ({ id }) => personResult(await service.get(ownerId, id)));
+
+  tool('get_change_log', 'Who changed a person and when, with the old and new value of each field, the latest first.', {
+    id: z.string(),
+    limit: z.number().int().min(1).max(200).optional(),
+  }, async ({ id, limit = 20 }) => {
+    const entries = await service.history(ownerId, id);
+    return { total: entries.length, entries: entries.slice(0, limit) };
+  });
 
   tool('find_related', 'People connected to someone, directly or through others, with how each is connected.', {
     id: z.string(),

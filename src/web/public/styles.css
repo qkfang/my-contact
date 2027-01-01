@@ -327,6 +327,12 @@ dialog footer { position: sticky; bottom: -1.2rem; display: flex; gap: .5rem; ma
 .timeline li, .files li { display: flex; align-items: flex-start; gap: .6rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .timeline .lines, .files .lines { flex: 1; overflow-wrap: anywhere; }
 .timeline p { white-space: pre-wrap; }
+.changes { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: .4rem 0 0; }
+.changes dt { color: var(--muted); }
+.changes dd { margin: 0; white-space: pre-wrap; max-height: 12rem; overflow-y: auto; }
+.changes del { color: var(--muted); }
+.changes ins { text-decoration: none; }
+.changes em { color: var(--muted); }
 .timeline li > svg { flex: none; margin-top: .2rem; color: var(--muted); }
 .timeline li.missed :is(svg, .said) { color: var(--bad); }
 .timeline .said { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }

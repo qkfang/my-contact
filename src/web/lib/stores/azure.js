@@ -86,6 +86,7 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
       // One at a time, as Cosmos DB can refuse changes that overlap.
       for (const own of Object.values(SHARED_CONTAINERS)) await createContainer(space[own]);
       await createContainer(space.messagesContainer);
+      await createContainer(space.auditContainer);
       await blobService.getContainerClient(space.blobContainer).createIfNotExists();
       await copyShared(space);
     },
@@ -154,6 +155,7 @@ export function azureStores({ credential, cosmosEndpoint, databaseId, databaseRe
     tokens: collectionOf('tokensContainer'),
     setup: collectionOf('setupContainer'),
     messages: collectionOf('messagesContainer'),
+    audit: collectionOf('auditContainer'),
     files,
   };
 }

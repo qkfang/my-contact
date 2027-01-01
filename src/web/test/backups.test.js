@@ -56,6 +56,7 @@ test('a backup keeps people with their photos and files, setup and conversations
   assert.deepEqual(entries[person.photo.blob], PNG);
   assert.deepEqual(backup.setup.categories.map((c) => c.name), ['Friends']);
   assert.deepEqual(backup.messages.map((m) => m.kind).sort(), ['conversation', 'message']);
+  assert.ok(backup.log.some((e) => e.contactId === ann.id && e.action === 'created' && !e.ownerId));
 
   assert.equal((await call(`/api/backups/${listed.id}`, { method: 'DELETE' })).status, 204);
   assert.deepEqual((await call('/api/backups')).body, []);
